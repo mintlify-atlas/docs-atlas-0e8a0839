@@ -1,0 +1,526 @@
+---
+title: Using Localnet
+description: Set up and use a local Hedera network for development and testing
+---
+
+This guide shows you how to set up and use a local Hedera network (localnet) for development and testing with Hiero CLI. Running a localnet allows you to test without spending real HBAR and provides faster feedback during development.
+
+## Prerequisites
+
+- Hiero CLI installed
+- Docker installed and running
+- At least 4 GB of available RAM
+- Basic understanding of Docker
+
+## What is Localnet?
+
+A localnet is a local Hedera network running on your machine that provides:
+
+- **Free transactions**: No real HBAR required
+- **Fast consensus**: Immediate transaction confirmation
+- **Isolated testing**: No impact on testnet or mainnet
+- **Full Hedera features**: Accounts, tokens, contracts, topics, all supported
+- **Pre-funded accounts**: Start with test accounts that have HBAR
+
+## Setting Up Localnet
+
+<Steps>
+  <Step title="Start Hedera local node">
+    Follow the [Hedera Local Node documentation](https://docs.hedera.com/hedera/tutorials/more-tutorials/how-to-set-up-a-hedera-local-node) to start your local network.
+
+    Using the official Hedera local node:
+
+    ```bash
+    # Clone the repository
+    git clone https://github.com/hashgraph/hedera-local-node.git
+    cd hedera-local-node
+
+    # Start the local node
+    docker-compose up -d
+    ```
+
+    <Tip>
+      The local node typically takes 2-3 minutes to fully start. Wait until all services are healthy before proceeding.
+    </Tip>
+  </Step>
+
+  <Step title="Verify local node is running">
+    Check that the services are running:
+
+    ```bash
+    docker-compose ps
+    ```
+
+    **Expected output:**
+    ```
+    NAME                STATUS
+    network-node        running
+    mirror-node-grpc    running
+    mirror-node-rest    running
+    mirror-node-db      running
+    ```
+  </Step>
+
+  <Step title="Configure Hiero CLI for localnet">
+    Switch to the localnet network:
+
+    ```bash
+    hcli network use --global localnet
+    ```
+
+    **Expected output:**
+    ```
+    ✅ Network switched successfully!
+       Active network: localnet
+    ```
+  </Step>
+
+  <Step title="Set up localnet operator">
+    Use the pre-funded account from the local node:
+
+    ```bash
+    hcli network set-operator \
+      --operator 0.0.2:302e020100300506032b65700422042091132178e72057a1d7528025956fe39b0b847f200ab59b2fdd367017f3087137 \
+      --network localnet
+    ```
+
+    <Tip>
+      The local node provides several pre-funded accounts:
+      - **0.0.2**: Operator account with 10,000 HBAR
+      - **0.0.3**: Node account
+      - **0.0.4-0.0.10**: Additional test accounts
+    </Tip>
+  </Step>
+
+  <Step title="Verify connectivity">
+    Test that the CLI can connect to localnet:
+
+    ```bash
+    hcli network list
+    ```
+
+    Look for the localnet entry showing as active.
+  </Step>
+</Steps>
+
+## Default Localnet Configuration
+
+The CLI uses these default settings for localnet:
+
+```typescript
+{
+  localNodeAddress: "127.0.0.1:50211",
+  localNodeAccountId: "0.0.3",
+  localNodeMirrorAddressGRPC: "127.0.0.1:5600",
+  rpcUrl: "http://localhost:7546",
+  mirrorNodeUrl: "http://localhost:5551/api/v1"
+}
+```
+
+<Tip>
+  These are the defaults from `src/core/services/network/network.config.ts`. If your local node uses different ports, you may need to customize the configuration.
+</Tip>
+
+## Working with Localnet
+
+### Creating Accounts
+
+```bash
+# Create test accounts
+hcli account create --name alice --balance 100
+hcli account create --name bob --balance 50
+hcli account create --name charlie --balance 25
+
+# List accounts
+hcli account list
+```
+
+### Transferring HBAR
+
+```bash
+# Transfer between accounts
+hcli hbar transfer --amount 10 --from alice --to bob
+
+# Check balances
+hcli account balance --account alice --hbar-only
+hcli account balance --account bob --hbar-only
+```
+
+### Creating and Managing Tokens
+
+```bash
+# Create fungible token
+hcli token create-ft \
+  --token-name "Local Test Token" \
+  --symbol "LTT" \
+  --treasury alice \
+  --decimals 2 \
+  --initial-supply 1000000 \
+  --supply-type INFINITE \
+  --name local-token
+
+# Associate and transfer
+hcli token associate --token local-token --account bob
+hcli token transfer-ft \
+  --token local-token \
+  --from alice \
+  --to bob \
+  --amount 100
+
+# Check balance
+hcli account balance --account bob
+```
+
+### Deploying Contracts
+
+```bash
+# Deploy ERC-20 contract
+hcli contract create --name test-token --default erc20
+
+# Note: Contract verification is skipped on localnet
+```
+
+<Warning>
+  HashScan verification is not supported for localnet deployments. Contracts deploy successfully but won't appear on public explorers.
+</Warning>
+
+### Creating Topics
+
+```bash
+# Create topic
+hcli topic create --name local-events
+
+# Submit messages
+hcli topic submit-message \
+  --topic local-events \
+  --message "Test event from localnet"
+
+# Query messages
+hcli topic find-message --topic local-events --sequence-eq 1
+```
+
+## Complete Localnet Testing Workflow
+
+Here's a comprehensive testing script:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "=== Localnet Testing Workflow ==="
+
+# Setup
+echo "\n1. Configuring localnet..."
+hcli network use --global localnet
+hcli network set-operator \
+  --operator 0.0.2:302e020100300506032b65700422042091132178e72057a1d7528025956fe39b0b847f200ab59b2fdd367017f3087137 \
+  --network localnet
+
+# Create test accounts
+echo "\n2. Creating test accounts..."
+hcli account create --name alice --balance 100
+hcli account create --name bob --balance 100
+hcli account create --name charlie --balance 100
+
+# Create tokens
+echo "\n3. Creating tokens..."
+hcli token create-ft \
+  --token-name "Alice Token" \
+  --symbol "ATK" \
+  --treasury alice \
+  --decimals 2 \
+  --initial-supply 1000 \
+  --supply-type INFINITE \
+  --admin-key alice \
+  --supply-key alice \
+  --name alice-token
+
+hcli token create-nft \
+  --token-name "Bob NFT Collection" \
+  --symbol "BNFT" \
+  --treasury bob \
+  --supply-type FINITE \
+  --max-supply 100 \
+  --supply-key bob \
+  --name bob-nft
+
+# Mint NFT
+echo "\n4. Minting NFT..."
+hcli token mint-nft \
+  --token bob-nft \
+  --metadata "Test NFT #1" \
+  --supply-key bob
+
+# Token operations
+echo "\n5. Testing token transfers..."
+hcli token associate --token alice-token --account bob
+hcli token transfer-ft \
+  --token alice-token \
+  --from alice \
+  --to bob \
+  --amount 100
+
+hcli token associate --token bob-nft --account alice
+hcli token transfer-nft \
+  --token bob-nft \
+  --from bob \
+  --to alice \
+  --serials 1
+
+# Deploy contract
+echo "\n6. Deploying smart contract..."
+hcli contract create \
+  --name test-erc20 \
+  --default erc20 \
+  --constructor-parameter "TestToken" \
+  --constructor-parameter "TST" \
+  --constructor-parameter "1000000"
+
+# Create topic and submit messages
+echo "\n7. Testing consensus service..."
+hcli topic create --name test-events
+hcli topic submit-message \
+  --topic test-events \
+  --message '{"event":"test_complete","timestamp":"2026-03-09T10:30:00Z"}'
+
+# Final state
+echo "\n8. Final state:"
+echo "\nAccounts:"
+hcli account list
+
+echo "\nTokens:"
+hcli token list
+
+echo "\nContracts:"
+hcli contract list
+
+echo "\nTopics:"
+hcli topic list
+
+echo "\n=== Testing Complete ==="
+```
+
+## Advantages of Localnet
+
+### Rapid Development
+
+```bash
+# Fast iteration - no waiting for testnet
+for i in {1..10}; do
+  hcli account create --name "test-${i}" --balance 10
+  echo "Created account test-${i}"
+done
+```
+
+### Zero Cost Testing
+
+```bash
+# Test expensive operations without cost
+hcli account create --name whale --balance 1000000
+
+# Deploy multiple contracts for testing
+hcli contract create --name v1 --default erc20
+hcli contract create --name v2 --default erc20
+hcli contract create --name v3 --default erc20
+```
+
+### Debugging and Development
+
+```bash
+# Test error conditions
+hcli hbar transfer --amount 999999 --from alice --to bob
+# Fails immediately with clear error
+
+# Test edge cases
+hcli token create-ft \
+  --token-name "Edge Case Token" \
+  --symbol "$(printf '%.10s' 'A'*20)" \
+  --treasury alice \
+  --decimals 2 \
+  --initial-supply 1
+```
+
+## Switching Between Networks
+
+### Development Workflow
+
+```bash
+# Develop on localnet
+hcli network use --global localnet
+hcli account create --name test-account --balance 10
+hcli token create-ft --token-name "Test" --symbol "TST" --treasury test-account --decimals 2 --initial-supply 1000 --supply-type INFINITE --name test-token
+
+# Test on testnet
+hcli network use --global testnet
+hcli account create --name testnet-account --balance 10
+hcli token create-ft --token-name "Test" --symbol "TST" --treasury testnet-account --decimals 2 --initial-supply 1000 --supply-type INFINITE --name testnet-token
+
+# Deploy to mainnet
+hcli network use --global mainnet
+# ... production deployment
+```
+
+### Using Network Override Flag
+
+```bash
+# Keep localnet as default but occasionally test on testnet
+hcli network use --global localnet
+
+# Most commands use localnet
+hcli account create --name local-alice --balance 100
+
+# Specific commands on testnet
+hcli account balance --account 0.0.123456 --network testnet
+```
+
+## Resetting Localnet State
+
+To start fresh:
+
+```bash
+# Stop local node
+cd hedera-local-node
+docker-compose down
+
+# Remove volumes to clear state
+docker-compose down -v
+
+# Start fresh
+docker-compose up -d
+
+# Reconfigure CLI
+hcli network set-operator \
+  --operator 0.0.2:302e020100300506032b65700422042091132178e72057a1d7528025956fe39b0b847f200ab59b2fdd367017f3087137 \
+  --network localnet
+```
+
+## Common Localnet Issues
+
+### Connection Refused
+
+```
+Error: Connection refused to 127.0.0.1:50211
+```
+
+**Solutions:**
+1. Verify Docker is running: `docker ps`
+2. Check services: `docker-compose ps`
+3. Restart local node: `docker-compose restart`
+4. Check logs: `docker-compose logs network-node`
+
+### Mirror Node Not Ready
+
+```
+Error: Mirror node unavailable
+```
+
+**Solution:** Wait 30 seconds after starting the local node for Mirror Node to initialize:
+```bash
+echo "Waiting for Mirror Node..."
+sleep 30
+hcli account balance --account 0.0.2 --hbar-only
+```
+
+### Port Conflicts
+
+```
+Error: Port 50211 already in use
+```
+
+**Solution:** Check if another service is using the ports:
+```bash
+lsof -i :50211
+lsof -i :5551
+lsof -i :5600
+```
+
+Stop conflicting services or modify the docker-compose.yml ports.
+
+## Performance Considerations
+
+### Transaction Speed
+
+- **Localnet**: ~1-2 seconds per transaction
+- **Testnet**: ~5-10 seconds per transaction
+- **Mainnet**: ~5-10 seconds per transaction
+
+### Resource Usage
+
+Local node typically uses:
+- **RAM**: 2-4 GB
+- **CPU**: 1-2 cores
+- **Disk**: 5-10 GB
+
+```bash
+# Monitor resource usage
+docker stats
+```
+
+## Integration Testing with Localnet
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Start local node
+cd hedera-local-node
+docker-compose up -d
+
+echo "Waiting for local node to be ready..."
+sleep 30
+
+# Configure CLI
+hcli network use --global localnet
+hcli network set-operator --operator 0.0.2:302e020100300506032b65700422042091132178e72057a1d7528025956fe39b0b847f200ab59b2fdd367017f3087137 --network localnet
+
+# Run tests
+npm test
+
+# Cleanup
+docker-compose down
+```
+
+## Best Practices
+
+1. **Use localnet for initial development**
+   ```bash
+   # Develop and debug on localnet
+   hcli network use --global localnet
+   # ... development work
+   ```
+
+2. **Test on testnet before mainnet**
+   ```bash
+   # After localnet testing
+   hcli network use --global testnet
+   # ... integration testing
+   
+   # Finally
+   hcli network use --global mainnet
+   # ... production deployment
+   ```
+
+3. **Use descriptive account names**
+   ```bash
+   # Easy to track in tests
+   hcli account create --name test-user-1 --balance 100
+   hcli account create --name test-admin --balance 1000
+   hcli account create --name test-treasury --balance 5000
+   ```
+
+4. **Automate setup with scripts**
+   ```bash
+   # Create reusable setup script
+   ./scripts/setup-localnet.sh
+   ```
+
+5. **Reset state between test runs**
+   ```bash
+   docker-compose down -v && docker-compose up -d
+   ```
+
+## Next Steps
+
+- [Integrate testing in CI/CD](/guides/ci-cd-integration)
+- [Deploy contracts to testnet](/guides/deploying-contracts)
+- [Create production workflows](/guides/managing-tokens)

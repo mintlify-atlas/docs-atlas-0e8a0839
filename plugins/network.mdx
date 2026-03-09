@@ -1,0 +1,192 @@
+---
+title: 'Network Plugin'
+description: 'Manage Hedera network configurations and operators'
+---
+
+The Network plugin provides commands for managing Hedera network configurations, switching between networks, and configuring operator credentials for transaction signing.
+
+## Overview
+
+The plugin supports four networks:
+- **mainnet** - Hedera mainnet
+- **testnet** - Hedera testnet
+- **previewnet** - Hedera previewnet
+- **localnet** - Local development network
+
+<Tip>
+  Use the global `--network` or `-N` flag with any command to execute on a different network without changing the default: `hcli account list --network previewnet`
+</Tip>
+
+## Commands
+
+### list
+
+List all available networks with their configuration and health status.
+
+```bash
+hcli network list
+```
+
+**Output includes:**
+- Network name and active status (✓ for current network)
+- Operator account ID (if configured)
+- Mirror Node URL (for active network)
+- JSON-RPC URL (for active network)
+- Health check status for Mirror Node and RPC endpoints (for active network)
+
+### use
+
+Switch the active network.
+
+```bash
+hcli network use --global testnet
+hcli network use --global mainnet
+hcli network use --global previewnet
+hcli network use --global localnet
+
+# Short form
+hcli network use -g testnet
+```
+
+<ParamField path="global" type="string" required>
+  Network name: `testnet`, `mainnet`, `previewnet`, or `localnet`
+</ParamField>
+
+<Note>
+  The `--global` flag (or `-g`) is required to specify the network name. This design prevents accidental network switches.
+</Note>
+
+### get-operator
+
+Get operator credentials for the current or specified network.
+
+```bash
+# Get operator for current network
+hcli network get-operator
+
+# Get operator for specific network
+hcli network get-operator --network testnet
+```
+
+**Returns:**
+- Operator account ID
+- Network association
+- Key reference ID
+
+<Tip>
+  Use the global `--network` or `-N` flag to query operator for a specific network without switching.
+</Tip>
+
+### set-operator
+
+Set operator credentials for signing transactions on a network.
+
+```bash
+# Using account alias (if already imported)
+hcli network set-operator --operator my-operator --network testnet
+
+# Using account-id:private-key pair
+hcli network set-operator \
+  --operator 0.0.123456:302e020100300506032b657004220420... \
+  --network testnet
+
+# With custom key manager
+hcli network set-operator \
+  --operator alice \
+  --key-manager local_encrypted \
+  --network testnet
+```
+
+<ParamField path="operator" type="string" required>
+  Operator credentials. Can be:
+  - Account alias (e.g., `alice`)
+  - `{accountId}:{privateKey}` pair (e.g., `0.0.123456:302e...`)
+  - Key reference
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted` (defaults to config setting)
+</ParamField>
+
+<Note>
+  Use the global `--network` or `-N` flag to set operator for a specific network. Defaults to current network if not specified.
+</Note>
+
+## Operator Initialization Wizard
+
+<Info>
+  When running in interactive mode without a configured operator, the CLI will automatically launch an initialization wizard when you run a command that requires operator credentials.
+</Info>
+
+The wizard guides you through:
+1. Entering your Account ID
+2. Entering your Private Key
+3. Selecting a Key Manager (`local_encrypted` or `local`)
+4. Configuring ED25519 support
+
+In script mode (non-interactive), an error will be thrown if no operator is configured.
+
+## Network Health Checks
+
+The `list` command performs health checks on the active network:
+
+- **Mirror Node**: Verifies connectivity to the Hedera Mirror Node API
+- **JSON-RPC**: Verifies connectivity to the JSON-RPC endpoint
+
+Health status indicators:
+- ✓ Healthy
+- ✗ Unhealthy
+- ? Unknown (check in progress or unavailable)
+
+## Core API Integration
+
+The plugin uses these Core API services:
+
+- `api.network` - Network configuration and operator management
+- `api.kms` - Secure key management for operator credentials
+- `api.alias` - Account alias resolution
+- `api.mirror` - Mirror Node health checks
+- `api.logger` - Logging
+
+## Output Format
+
+All commands return structured `CommandResult` objects:
+
+- **list**: Returns array of networks with configuration and health data
+- **use**: Returns `network` (new active network) and `previousNetwork`
+- **get-operator**: Returns `accountId`, `network`, and `keyRefId`
+- **set-operator**: Returns `accountId`, `network`, and `keyRefId`
+
+Use `--format json` or `--format yaml` for machine-readable output.
+
+## Examples
+
+### Switch to testnet and set operator
+
+```bash
+# Switch network
+hcli network use -g testnet
+
+# Set operator credentials
+hcli network set-operator \
+  --operator 0.0.123456:302e020100300506032b657004220420abc123...
+
+# Verify operator
+hcli network get-operator
+```
+
+### Check network health
+
+```bash
+hcli network list
+```
+
+Output includes health status for Mirror Node and RPC endpoints of the active network.
+
+### Execute command on different network
+
+```bash
+# Without switching default network
+hcli account list --network previewnet
+hcli token list --network mainnet
+```

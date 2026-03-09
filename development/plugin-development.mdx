@@ -1,0 +1,526 @@
+---
+title: 'Plugin Development'
+description: 'Complete guide to creating custom plugins for Hiero CLI'
+icon: 'puzzle-piece'
+---
+
+## Overview
+
+The Hiero CLI uses a plugin-based architecture that allows developers to extend functionality without modifying the core codebase. This guide covers everything you need to know to create custom plugins.
+
+### Core Principles
+
+The plugin architecture follows these key design principles:
+
+- **Stateless Plugins**: Plugins are functionally stateless—they don't maintain internal state between command executions. All persistent data is managed through the Core API's State Service, which stores data in namespaced JSON files on disk.
+- **Dependency Injection**: Services are injected into command handlers via the `CommandHandlerArgs` interface
+- **Manifest-Driven**: Plugins declare capabilities via TypeScript manifests
+- **Namespace Isolation**: Each plugin has its own state namespace to prevent conflicts
+- **Type Safety**: Full TypeScript support throughout the plugin system
+
+## Plugin Structure
+
+Every plugin follows a consistent folder layout:
+
+```
+my-plugin/
+├── manifest.ts              # Plugin manifest (required)
+├── commands/                # Command handlers
+│   ├── create/
+│   │   ├── handler.ts       # Command handler
+│   │   ├── input.ts         # Input validation schema (Zod)
+│   │   ├── output.ts        # Output schema & template
+│   │   └── index.ts         # Command exports
+│   ├── list/
+│   │   ├── handler.ts
+│   │   ├── input.ts
+│   │   ├── output.ts
+│   │   └── index.ts
+│   └── ...                  # Other commands
+├── __tests__/               # Plugin tests
+│   └── unit/                # Unit tests
+│       ├── create.test.ts
+│       ├── list.test.ts
+│       └── helpers/         # Test helpers and mocks
+├── schema.ts                # State schema (optional)
+├── types.ts                 # Plugin-specific types (optional)
+└── index.ts                 # Plugin entry point (optional)
+```
+
+## Creating a Plugin
+
+### 1. Define the Plugin Manifest
+
+Every plugin must have a `manifest.ts` file that declares its capabilities:
+
+```typescript manifest.ts
+import type { PluginManifest } from '@/core';
+import {
+  MyPluginCreateOutputSchema,
+  MY_PLUGIN_CREATE_TEMPLATE,
+} from './commands/create';
+import { createHandler } from './commands/create/handler';
+
+export const myPluginManifest: PluginManifest = {
+  name: 'my-plugin',
+  version: '1.0.0',
+  displayName: 'My Plugin',
+  description: 'A custom plugin for Hiero CLI',
+  commands: [
+    {
+      name: 'create',
+      summary: 'Create a new item',
+      description: 'Create a new item in the system',
+      options: [
+        {
+          name: 'name',
+          short: 'n',
+          type: 'string',
+          required: true,
+          description: 'Name of the item to create',
+        },
+        {
+          name: 'value',
+          short: 'v',
+          type: 'string',
+          required: false,
+          description: 'Optional value for the item',
+        },
+      ],
+      handler: createHandler,
+      output: {
+        schema: MyPluginCreateOutputSchema,
+        humanTemplate: MY_PLUGIN_CREATE_TEMPLATE,
+      },
+    },
+  ],
+};
+```
+
+#### Manifest Fields
+
+<ResponseField name="name" type="string" required>
+  Unique plugin identifier (e.g., `my-plugin`)
+</ResponseField>
+
+<ResponseField name="version" type="string" required>
+  Plugin version (e.g., `1.0.0`)
+</ResponseField>
+
+<ResponseField name="displayName" type="string" required>
+  Human-readable name displayed in help text
+</ResponseField>
+
+<ResponseField name="description" type="string" required>
+  Brief description of what the plugin does
+</ResponseField>
+
+<ResponseField name="commands" type="CommandSpec[]" required>
+  Array of command specifications
+</ResponseField>
+
+<ResponseField name="skipWizardInitialization" type="boolean">
+  When `true`, skips the setup wizard before running commands. Use this for plugins that must run before the CLI is fully set up (e.g., `network`, `config`, `plugin-management`).
+</ResponseField>
+
+### 2. Define Input Validation
+
+All commands must validate user input using Zod schemas defined in `input.ts`:
+
+```typescript commands/create/input.ts
+import { z } from 'zod';
+import {
+  AccountReferenceSchema,
+  EntityReferenceSchema,
+} from '../../../core/schemas/common-schemas';
+
+/**
+ * Input schema for create command
+ * Validates all user-provided arguments
+ */
+export const MyPluginCreateInputSchema = z.object({
+  name: z.string().min(1, 'Name is required'),
+  value: z.string().optional(),
+  account: AccountReferenceSchema.optional().describe(
+    'Optional account identifier',
+  ),
+});
+
+export type MyPluginCreateInput = z.infer<typeof MyPluginCreateInputSchema>;
+```
+
+**Key principles:**
+- Define one schema per command in `input.ts`
+- Use common schemas from `src/core/schemas/common-schemas.ts` for consistency
+- Add descriptive error messages using `.min()`, `.max()`, etc.
+- Use `.describe()` for documentation
+- Export TypeScript type using `z.infer<>`
+
+### 3. Define Output Schema and Template
+
+Define the output schema and human-readable template:
+
+```typescript commands/create/output.ts
+import { z } from 'zod';
+import {
+  EntityIdSchema,
+  IsoTimestampSchema,
+} from '../../../core/schemas/common-schemas';
+
+export const MyPluginCreateOutputSchema = z.object({
+  accountId: EntityIdSchema,
+  name: z.string(),
+  value: z.string().optional(),
+  createdAt: IsoTimestampSchema,
+});
+
+export const MY_PLUGIN_CREATE_TEMPLATE = `
+✅ Created entry {{name}}
+   Account: {{accountId}}
+   Value: {{value}}
+   Created: {{createdAt}}
+`.trim();
+```
+
+The template uses [Handlebars](https://handlebarsjs.com/) syntax for variable interpolation:
+- `{{variable}}` for interpolation
+- `{{#if condition}}...{{/if}}` for conditionals
+- `{{#each items}}...{{/each}}` for loops
+
+### 4. Implement the Command Handler
+
+Command handlers validate input, execute business logic, and return structured results:
+
+```typescript commands/create/handler.ts
+import { CommandHandlerArgs } from '../../../core/plugins/plugin.interface';
+import { CommandResult } from '../../../core/plugins/plugin.types';
+import { NotFoundError } from '@/core';
+import { MyPluginCreateInputSchema } from './input';
+import { MyPluginCreateOutputSchema } from './output';
+
+export async function createHandler(
+  args: CommandHandlerArgs,
+): Promise<CommandResult> {
+  const { api, logger, state } = args;
+
+  // Validate input FIRST - ZodError propagates automatically
+  const validArgs = MyPluginCreateInputSchema.parse(args.args);
+
+  logger.info(`Creating item: ${validArgs.name}`);
+
+  // Business logic - throw CliError subclasses on failure
+  const result = await api.account.createAccount({
+    balanceRaw: 1000n,
+    publicKey: 'mock-public-key',
+  });
+
+  if (!result.transaction) {
+    throw new NotFoundError(`Failed to create account for: ${validArgs.name}`);
+  }
+
+  const output = MyPluginCreateOutputSchema.parse({
+    name: validArgs.name,
+    value: validArgs.value,
+    accountId: '0.0.123456',
+    createdAt: new Date().toISOString(),
+  });
+
+  state.set('my-plugin-data', validArgs.name, output);
+
+  return { result: output };
+}
+```
+
+**Validation flow:**
+1. Handler calls `InputSchema.parse(args.args)` before business logic
+2. If validation fails, Zod throws `ZodError`—caught by plugin manager, formatted automatically
+3. CLI exits with error code 1
+
+**Error handling:**
+- Throw `CliError` subclasses (`NotFoundError`, `ValidationError`, `NetworkError`, etc.) for domain errors
+- The core framework catches all errors and formats them via `OutputService`
+- **Never catch ZodError**—let it propagate
+- **Never return `{status: Failure}`**—throw instead
+
+### 5. State Management
+
+Plugins can define state schemas for data validation:
+
+```typescript schema.ts
+import { z } from 'zod';
+import { zodToJsonSchema } from 'zod-to-json-schema';
+import {
+  EntityIdSchema,
+  IsoTimestampSchema,
+} from '../../core/schemas/common-schemas';
+
+// Define Zod schema for runtime validation
+export const MyPluginDataSchema = z.object({
+  name: z.string().min(1, 'Name is required'),
+  value: z.string().optional(),
+  accountId: EntityIdSchema,
+  createdAt: IsoTimestampSchema,
+});
+
+export type MyPluginData = z.infer<typeof MyPluginDataSchema>;
+
+export const MY_PLUGIN_JSON_SCHEMA = zodToJsonSchema(MyPluginDataSchema);
+export const MY_PLUGIN_NAMESPACE = 'my-plugin-data';
+```
+
+**Benefits:**
+- **Single Source of Truth**: Schema defined once in Zod, automatically converted to JSON Schema
+- **Type Safety**: TypeScript types automatically inferred from Zod schema
+- **Runtime Validation**: Use Zod for runtime validation with detailed error messages
+- **No Duplication**: Eliminates the need to maintain separate JSON Schema definitions
+
+## Command Options
+
+Define clear, descriptive command options with both long and short forms:
+
+```typescript
+{
+  name: 'create',
+  options: [
+    {
+      name: 'name',
+      short: 'n',
+      type: 'string',
+      required: true,
+      description: 'Name of the item to create'
+    },
+    {
+      name: 'balance',
+      short: 'b',
+      type: 'number',
+      required: false,
+      default: 1000,
+      description: 'Initial balance in tinybars'
+    },
+  ],
+}
+```
+
+### Reserved Options
+
+The following CLI options are reserved and cannot be used in plugin commands:
+
+- `--format` - Output format control
+- `--json` - Legacy JSON output flag
+- `--output` - Output file destination
+- `--script` - Script mode flag
+- `--color` / `--no-color` - ANSI color control
+- `--verbose` / `-v` - Verbose logging
+- `--quiet` / `-q` - Quiet mode
+- `--debug` - Debug logging
+- `--help` / `-h` - Help display
+- `--version` / `-V` - Version display
+- `--network` / `-N` - Global network override
+- `--payer` / `-P` - Global payer account override
+
+<Warning>
+If your plugin defines a reserved option, it will be filtered during command registration with a warning message.
+</Warning>
+
+## Core API Services
+
+Plugins interact with the Hedera network through the Core API. Command handlers receive an `api` instance via dependency injection:
+
+```typescript
+export async function myHandler(
+  args: CommandHandlerArgs,
+): Promise<CommandResult> {
+  const { api } = args;
+  
+  // Account operations
+  await api.account.createAccount(params);
+  
+  // Token operations
+  await api.token.createTokenTransaction(params);
+  
+  // State management
+  api.state.set('my-plugin', 'key', data);
+  
+  // Mirror node queries
+  await api.mirror.getAccount(accountId);
+  
+  // Network configuration
+  const network = api.network.getCurrentNetwork();
+  
+  return { result: output };
+}
+```
+
+See [Core API Reference](/development/core-api) for complete documentation.
+
+## Best Practices
+
+### Input Validation
+
+Always validate input at the beginning of handlers:
+
+```typescript
+export async function myHandler(
+  args: CommandHandlerArgs,
+): Promise<CommandResult> {
+  // Validate FIRST - no try-catch needed
+  const validArgs = MyInputSchema.parse(args.args);
+  
+  // Now use validated data with full type safety
+  logger.info(`Processing ${validArgs.name}`);
+  
+  // Business logic...
+  return { result: output };
+}
+```
+
+### Error Handling
+
+Throw typed `CliError` subclasses—no try-catch needed:
+
+```typescript
+import { NotFoundError, NetworkError, ValidationError } from '@/core';
+
+export async function myHandler(
+  args: CommandHandlerArgs,
+): Promise<CommandResult> {
+  const validArgs = MyInputSchema.parse(args.args);
+  
+  const entity = await api.someService.find(validArgs.id);
+  if (!entity) {
+    throw new NotFoundError(`Entity not found: ${validArgs.id}`);
+  }
+  
+  // Service errors propagate automatically
+  const result = await api.someService.execute(entity);
+  
+  return { result };
+}
+```
+
+**Available error types:** `ValidationError`, `NotFoundError`, `NetworkError`, `AuthorizationError`, `ConfigurationError`, `TransactionError`, `StateError`, `FileError`.
+
+### State Management
+
+Use proper namespacing for state:
+
+```typescript
+// Good: Use plugin-specific namespace
+api.state.set('my-plugin-data', 'key', data);
+
+// Bad: Don't use generic namespaces
+api.state.set('data', 'key', data);
+```
+
+## Debugging Plugins
+
+### Enable Debug Logging
+
+Set the log level to debug:
+
+```bash
+hcli config set -o log_level -v debug
+
+# Now run your plugin with debug output
+hcli my-plugin create --name test
+```
+
+Available log levels: `silent` (default), `error`, `warn`, `info`, `debug`.
+
+### Plugin Development Mode
+
+```bash
+# Watch for changes during development
+npm run dev
+
+# In another terminal, test the plugin
+node dist/hiero-cli.js my-plugin create --name test
+```
+
+### State Inspection
+
+View plugin state stored under `.hiero-cli/state`:
+
+<CodeGroup>
+```bash macOS/Linux
+cat .hiero-cli/state/my-plugin-data-storage.json | jq '.'
+```
+
+```powershell Windows
+Get-Content .hiero-cli/state/my-plugin-data-storage.json | ConvertFrom-Json | ConvertTo-Json -Depth 10
+```
+</CodeGroup>
+
+## Plugin Distribution
+
+### Package Structure
+
+```
+my-hedera-plugin/
+├── package.json
+├── src/
+│   ├── manifest.ts
+│   ├── commands/
+│   └── ...
+├── dist/                     # Built files
+├── __tests__/
+├── README.md
+└── LICENSE
+```
+
+### Package Configuration
+
+```json package.json
+{
+  "name": "@hiero-ledger/hiero-cli-plugin-my-plugin",
+  "version": "1.0.0",
+  "description": "My custom Hiero CLI plugin",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist/**/*"],
+  "scripts": {
+    "build": "tsc",
+    "test": "jest",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "@hiero-ledger/hiero-cli": "^1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^18.0.0",
+    "typescript": "^5.0.0",
+    "jest": "^29.0.0"
+  },
+  "keywords": ["hedera", "cli", "plugin", "blockchain"]
+}
+```
+
+### Building and Publishing
+
+```bash
+# Build the plugin
+npm run build
+
+# Test the plugin
+npm test
+
+# Publish to npm
+npm publish
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Core API Reference" icon="code" href="/development/core-api">
+    Complete API reference for plugin developers
+  </Card>
+  <Card title="Testing Guide" icon="flask" href="/development/testing">
+    Learn how to test your plugins
+  </Card>
+  <Card title="Contributing" icon="git-alt" href="/development/contributing">
+    Contribute to Hiero CLI
+  </Card>
+  <Card title="Plugin Architecture" icon="sitemap" href="/concepts/plugin-architecture">
+    Understand the CLI architecture
+  </Card>
+</CardGroup>

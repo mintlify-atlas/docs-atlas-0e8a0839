@@ -1,0 +1,516 @@
+---
+title: "Global Flags"
+description: "Global flags that work with any Hiero CLI command: --network, --payer, --format, and --confirm"
+---
+
+## Introduction
+
+Global flags are command-line options that can be used with any Hiero CLI command. They control cross-cutting concerns like network selection, transaction payer, output format, and confirmation prompts.
+
+## Available Global Flags
+
+The CLI supports four global flags:
+
+- `--network` / `-N` - Override the target network
+- `--payer` / `-P` - Override the transaction payer account
+- `--format` - Set the output format (human or json)
+- `--confirm` - Skip confirmation prompts
+
+## Network Flag
+
+### Syntax
+
+```bash
+hcli --network <network> [command]
+hcli -N <network> [command]
+```
+
+### Supported Networks
+
+- `testnet` - Hedera Testnet (default)
+- `mainnet` - Hedera Mainnet
+- `previewnet` - Hedera Previewnet
+- `localnet` - Local Hedera network
+
+### Description
+
+The `--network` flag allows you to execute any command on a different network without changing the CLI's default network setting. This is useful for:
+
+- Running one-off commands on a different network
+- Managing resources across multiple networks
+- Testing on testnet before deploying to mainnet
+
+### Examples
+
+<CodeGroup>
+```bash Basic Usage
+# Check account balance on mainnet
+hcli --network mainnet account balance --account 0.0.123456
+
+# Transfer HBAR on testnet
+hcli --network testnet hbar transfer --to 0.0.789012 --amount 10
+```
+
+```bash Short Form
+# Using -N short form
+hcli -N mainnet account balance --account 0.0.123456
+
+# Create token on previewnet
+hcli -N previewnet token create-ft --name "Test Token" --symbol TTK
+```
+
+```bash With Other Flags
+# Combine network with format flag
+hcli --network mainnet --format json account balance --account 0.0.123456
+
+# Network with payer override
+hcli --network testnet --payer myaccount hbar transfer --to 0.0.789012 --amount 5
+```
+</CodeGroup>
+
+### Default Behavior
+
+If `--network` is not specified, the CLI uses the currently configured default network (initially `testnet`).
+
+You can change the default network using:
+
+```bash
+hcli network use --global mainnet
+```
+
+<Note>
+The `--network` flag only affects the current command. It does not change the CLI's default network setting.
+</Note>
+
+### Setting Network Operators
+
+Each network requires its own operator credentials. Set operator for a network using:
+
+```bash
+# Set operator for testnet
+hcli network set-operator --operator 0.0.123456:302e... --network testnet
+
+# Set operator for mainnet
+hcli network set-operator --operator 0.0.456789:302e... --network mainnet
+```
+
+If you use `--network` to switch to a network that doesn't have an operator configured:
+- **Interactive mode**: The CLI will launch a setup wizard
+- **Script mode** (`--format json`): An error will be thrown
+
+## Payer Flag
+
+### Syntax
+
+```bash
+hcli --payer <account> [command]
+hcli -P <account> [command]
+```
+
+### Accepted Formats
+
+The `--payer` flag accepts two formats:
+
+1. **Account alias**: Use the name of an account already imported into the CLI
+   ```bash
+   --payer myaccount
+   ```
+
+2. **Account ID with private key**: Provide account ID and private key in `accountId:privateKey` format
+   ```bash
+   --payer 0.0.123456:302e020100300506032b657004220420...
+   ```
+
+### Description
+
+The `--payer` flag overrides the default operator account as the payer for all transactions executed by the command. The payer account:
+
+- Pays transaction fees for all operations in the command
+- Must have sufficient HBAR balance to cover fees
+- Must be accessible (either imported or provided with private key)
+
+### Examples
+
+<CodeGroup>
+```bash Using Account Alias
+# Transfer HBAR with alternate payer
+hcli --payer myaccount hbar transfer --to 0.0.789012 --amount 10
+
+# Create token with specific payer
+hcli --payer treasury-account token create-ft --name "My Token" --symbol MTK
+```
+
+```bash Using Account ID and Key
+# Transfer with inline credentials
+hcli --payer 0.0.123456:302e... hbar transfer --to 0.0.789012 --amount 5
+
+# Create account with different payer
+hcli --payer 0.0.123456:302e... account create --balance 10
+```
+
+```bash Short Form
+# Using -P short form
+hcli -P myaccount hbar transfer --to 0.0.789012 --amount 10
+```
+
+```bash Combined with Network Flag
+# Override both network and payer
+hcli --network mainnet --payer prod-account hbar transfer --to 0.0.789012 --amount 100
+
+# With short forms
+hcli -N testnet -P test-account account create --balance 5
+```
+</CodeGroup>
+
+### Use Cases
+
+#### Treasury Management
+
+Use different accounts for different operations:
+
+```bash
+# Use treasury account for token operations
+hcli --payer treasury token create-ft --name "Project Token" --symbol PTK
+
+# Use operations account for transfers
+hcli --payer operations hbar transfer --to 0.0.789012 --amount 10
+```
+
+#### Testing Different Scenarios
+
+Test transactions with different payer accounts:
+
+```bash
+# Test with low-balance account
+hcli --payer low-balance-account account create --balance 1
+
+# Test with high-balance account
+hcli --payer high-balance-account account create --balance 1000
+```
+
+#### Temporary Operations
+
+Use inline credentials for one-time operations without importing:
+
+```bash
+# One-time transfer without importing payer
+hcli --payer 0.0.123456:302e... hbar transfer --to 0.0.789012 --amount 50
+```
+
+### Important Notes
+
+<Warning>
+- The payer account must have sufficient HBAR to cover transaction fees
+- If using inline credentials, ensure the private key is valid for the specified account ID
+- The payer is used for **all** transactions in the command (not just the first one)
+</Warning>
+
+### Default Behavior
+
+If `--payer` is not specified, the CLI uses the operator account configured for the current network.
+
+## Format Flag
+
+### Syntax
+
+```bash
+hcli --format <type> [command]
+```
+
+### Supported Formats
+
+- `human` - Human-readable formatted output (default)
+- `json` - Machine-readable JSON output
+
+### Description
+
+The `--format` flag controls how command output is displayed. It supports two formats:
+
+- **human**: Formatted, colored output designed for terminal viewing
+- **json**: Structured JSON output for scripting and automation
+
+### Examples
+
+<CodeGroup>
+```bash Human Format (Default)
+# Default human-readable output
+hcli account balance --account 0.0.123456
+
+# Output:
+# Account Balance
+# ===============
+# 
+# Account ID: 0.0.123456
+# HBAR Balance: 100.50 ℏ
+```
+
+```bash JSON Format
+# Machine-readable JSON output
+hcli --format json account balance --account 0.0.123456
+
+# Output:
+# {
+#   "accountId": "0.0.123456",
+#   "hbarBalance": "100.50",
+#   "tokenBalances": []
+# }
+```
+
+```bash Piping to jq
+# Parse JSON output with jq
+hcli --format json account balance --account 0.0.123456 | jq -r '.hbarBalance'
+
+# Output:
+# 100.50
+```
+
+```bash Script Variable
+# Capture output in script variable
+balance=$(hcli --format json account balance --account 0.0.123456 | jq -r '.hbarBalance')
+echo "Balance: $balance HBAR"
+```
+</CodeGroup>
+
+### JSON Format Benefits
+
+<CardGroup cols={2}>
+  <Card title="Parsing" icon="code">
+    Easy to parse with tools like `jq`, `python`, or `node`
+  </Card>
+  <Card title="Automation" icon="robot">
+    Perfect for scripts, CI/CD pipelines, and automation
+  </Card>
+  <Card title="Consistency" icon="check">
+    Structured output that's consistent across commands
+  </Card>
+  <Card title="Integration" icon="plug">
+    Simple to integrate with other tools and services
+  </Card>
+</CardGroup>
+
+### Format-Specific Behavior
+
+When using `--format json`:
+
+1. **No color output** - Pure JSON without ANSI color codes
+2. **No help hints** - Error messages don't suggest `--help`
+3. **Structured errors** - Errors are returned as JSON objects
+4. **Exit codes preserved** - Still returns 0 for success, 1 for failure
+
+### Default Behavior
+
+If `--format` is not specified, the CLI uses `human` format.
+
+<Tip>
+Always use `--format json` in scripts and automation for reliable output parsing.
+</Tip>
+
+## Confirm Flag
+
+### Syntax
+
+```bash
+hcli --confirm [command]
+```
+
+### Description
+
+The `--confirm` flag skips all confirmation prompts for destructive operations. This is essential for:
+
+- Running commands in scripts
+- Automation and CI/CD pipelines
+- Non-interactive environments
+
+### Commands That Require Confirmation
+
+Some commands require user confirmation before executing:
+
+- `account clear` - Removes all accounts
+- `account delete` - Deletes a specific account
+- Other destructive operations
+
+Without `--confirm`, these commands will prompt:
+
+```bash
+$ hcli account clear
+Are you sure you want to remove ALL accounts from the address book? 
+This action cannot be undone. (y/N)
+```
+
+### Examples
+
+<CodeGroup>
+```bash Without Confirm Flag
+# Interactive prompt appears
+hcli account clear
+
+# User must type 'y' or 'yes' to proceed
+```
+
+```bash With Confirm Flag
+# No prompt, executes immediately
+hcli --confirm account clear
+```
+
+```bash In Scripts
+#!/bin/bash
+
+# Skip confirmation in automated script
+hcli --confirm account delete --account test-account
+
+if [ $? -eq 0 ]; then
+  echo "Account deleted successfully"
+fi
+```
+
+```bash Combined Flags
+# Use with other global flags
+hcli --confirm --format json account clear
+
+# Network, format, and confirm
+hcli --network testnet --format json --confirm account delete --account 0.0.123456
+```
+</CodeGroup>
+
+### Use Cases
+
+#### CI/CD Pipelines
+
+```bash
+# GitHub Actions, GitLab CI, etc.
+hcli --confirm --format json account clear
+```
+
+#### Automated Scripts
+
+```bash
+#!/bin/bash
+# Clean up test accounts after integration tests
+hcli --confirm account delete --account test-account-1
+hcli --confirm account delete --account test-account-2
+```
+
+#### Docker Containers
+
+```dockerfile
+# In non-interactive Docker environment
+RUN hcli --confirm network set-operator --operator $OPERATOR
+```
+
+<Warning>
+Use `--confirm` with caution. It bypasses safety prompts for destructive operations. Only use in trusted, automated environments.
+</Warning>
+
+### Commands Not Affected
+
+Commands that don't require confirmation are unaffected by `--confirm`:
+
+```bash
+# These commands never prompt for confirmation
+hcli account list
+hcli account balance --account 0.0.123456
+hcli hbar transfer --to 0.0.789012 --amount 10
+```
+
+## Combining Global Flags
+
+You can use multiple global flags together in any order:
+
+### Examples
+
+<CodeGroup>
+```bash Two Flags
+# Network + format
+hcli --network mainnet --format json account balance --account 0.0.123456
+
+# Payer + confirm
+hcli --payer myaccount --confirm account delete --account old-account
+```
+
+```bash Three Flags
+# Network + payer + format
+hcli --network testnet --payer test-account --format json hbar transfer --to 0.0.789012 --amount 5
+
+# Network + format + confirm
+hcli --network testnet --format json --confirm account clear
+```
+
+```bash All Four Flags
+# Complete override of defaults
+hcli --network mainnet --payer prod-account --format json --confirm account delete --account 0.0.123456
+```
+
+```bash Short Forms
+# Using short forms where available
+hcli -N mainnet -P myaccount --format json account balance --account 0.0.123456
+```
+</CodeGroup>
+
+### Flag Order
+
+Global flags must come **before** the plugin name:
+
+<CodeGroup>
+```bash Correct
+# Global flags before plugin name
+hcli --network mainnet account balance --account 0.0.123456
+hcli --format json --network testnet account list
+```
+
+```bash Incorrect
+# Global flags after plugin name won't work
+hcli account --network mainnet balance --account 0.0.123456
+hcli account balance --account 0.0.123456 --network mainnet
+```
+</CodeGroup>
+
+## Best Practices
+
+### Always Specify Network in Production
+
+```bash
+# Explicit network prevents mistakes
+hcli --network mainnet account balance --account 0.0.123456
+```
+
+### Use JSON Format in Scripts
+
+```bash
+# Reliable parsing in automation
+output=$(hcli --format json account balance --account 0.0.123456)
+```
+
+### Combine Network and Format for Scripts
+
+```bash
+# Best practice for automated scripts
+hcli --network testnet --format json account list
+```
+
+### Use Long-Form Flags for Clarity
+
+```bash
+# Good: Clear and readable
+hcli --network mainnet --format json account balance --account 0.0.123456
+
+# Acceptable but less clear
+hcli -N mainnet account balance -a 0.0.123456
+```
+
+### Store Sensitive Keys Securely
+
+When using `--payer` with inline credentials:
+
+```bash
+# Use environment variables
+hcli --payer "$ACCOUNT_ID:$PRIVATE_KEY" hbar transfer --to 0.0.789012 --amount 10
+
+# Don't hardcode keys in scripts
+# Bad: hcli --payer 0.0.123456:302e... hbar transfer ...
+```
+
+## Next Steps
+
+- Learn about [Script Mode](/commands/script-mode) for non-interactive usage
+- Understand [Command Structure](/commands/overview) and help system
+- Explore individual plugin documentation for command-specific options

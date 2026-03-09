@@ -1,0 +1,581 @@
+---
+title: 'Core API Reference'
+description: 'Complete reference for the Hiero CLI Core API'
+icon: 'code'
+---
+
+## Overview
+
+The Core API provides a stable, typed interface for plugins to interact with Hedera networks and CLI functionality. All services are injected into command handlers via dependency injection.
+
+## Core API Structure
+
+The `CoreApi` interface exposes all core services:
+
+```typescript
+interface CoreApi {
+  account: AccountService;
+  token: TokenService;
+  topic: TopicService;
+  txExecution: TxExecutionService;
+  state: StateService;
+  mirror: HederaMirrornodeService;
+  network: NetworkService;
+  config: ConfigService;
+  logger: Logger;
+  alias: AliasService;
+  kms: KmsService;
+  hbar: HbarService;
+  output: OutputService;
+}
+```
+
+## Command Handler Context
+
+All plugin command handlers receive a `CommandHandlerArgs` object:
+
+```typescript
+interface CommandHandlerArgs {
+  args: Record<string, unknown>;  // Parsed CLI arguments
+  api: CoreApi;                   // Core API instance
+  state: StateManager;            // Namespaced state storage
+  config: ConfigView;             // CLI configuration
+  logger: Logger;                 // Structured logging
+}
+```
+
+**Field Details:**
+
+<ResponseField name="args" type="Record<string, unknown>">
+  Parsed command-line arguments from the user
+</ResponseField>
+
+<ResponseField name="api" type="CoreApi">
+  Complete Core API instance with all services (account, token, kms, mirror, etc.)
+</ResponseField>
+
+<ResponseField name="state" type="StateManager">
+  StateManager (alias for StateService) providing namespaced state storage
+</ResponseField>
+
+<ResponseField name="config" type="ConfigView">
+  ConfigView (alias for ConfigService) for accessing and modifying CLI configuration
+</ResponseField>
+
+<ResponseField name="logger" type="Logger">
+  Structured logging interface with info, error, warn, and debug methods
+</ResponseField>
+
+## Services
+
+### Account Service
+
+Handles Hedera account creation and management operations.
+
+<CodeGroup>
+```typescript Interface
+interface AccountService {
+  createAccount(params: CreateAccountParams): Promise<AccountCreateResult>;
+  getAccountInfo(accountId: string): Promise<AccountInfoQuery>;
+  getAccountBalance(
+    accountId: string,
+    tokenId?: string,
+  ): Promise<AccountBalanceQuery>;
+}
+
+interface CreateAccountParams {
+  balanceRaw: bigint;
+  maxAutoAssociations?: number;
+  publicKey: string;
+  keyType?: 'ECDSA' | 'ED25519';
+}
+
+interface AccountCreateResult {
+  transaction: AccountCreateTransaction;
+  publicKey: string;
+}
+```
+
+```typescript Usage Example
+const result = await api.account.createAccount({
+  balanceRaw: 100000000n,  // tinybars (bigint)
+  publicKey: '302e020100300506032b6570...',
+  keyType: 'ECDSA',
+  maxAutoAssociations: 10,
+});
+```
+</CodeGroup>
+
+### Token Service
+
+Handles Hedera token operations including creation, minting, association, and transfers (FT and NFT).
+
+<CodeGroup>
+```typescript Interface
+interface TokenService {
+  createTokenTransaction(params: TokenCreateParams): TokenCreateTransaction;
+  
+  createTokenAssociationTransaction(
+    params: TokenAssociationParams,
+  ): TokenAssociateTransaction;
+  
+  createTransferTransaction(params: TokenTransferParams): TransferTransaction;
+  
+  createMintTransaction(params: TokenMintParams): TokenMintTransaction;
+  
+  createNftTransferTransaction(params: NftTransferParams): TransferTransaction;
+}
+
+interface TokenCreateParams {
+  name: string;
+  symbol: string;
+  treasuryId: string;
+  tokenType: 'FUNGIBLE_COMMON' | 'NON_FUNGIBLE_UNIQUE';
+  decimals?: number;
+  initialSupplyRaw?: bigint;
+  supplyType: 'FINITE' | 'INFINITE';
+  maxSupplyRaw?: bigint;
+  adminPublicKey: PublicKey;
+  supplyPublicKey?: PublicKey;
+  // ... other keys
+}
+```
+
+```typescript FT Transfer
+const ftTransferTx = api.token.createTransferTransaction({
+  tokenId: '0.0.123456',
+  fromAccountId: '0.0.111111',
+  toAccountId: '0.0.222222',
+  amount: 100n,
+});
+
+const result = await api.txExecution.signAndExecute(ftTransferTx);
+```
+
+```typescript NFT Transfer
+const nftTransferTx = api.token.createNftTransferTransaction({
+  tokenId: '0.0.123456',
+  fromAccountId: '0.0.111111',
+  toAccountId: '0.0.222222',
+  serialNumbers: [1, 2, 3],  // Max 10 per transaction
+});
+
+const result = await api.txExecution.signAndExecuteWith(
+  nftTransferTx,
+  [keyRefId]
+);
+```
+</CodeGroup>
+
+### TxExecution Service
+
+Manages transaction signing and execution.
+
+<CodeGroup>
+```typescript Interface
+interface TxExecutionService {
+  signAndExecute(transaction: HederaTransaction): Promise<TransactionResult>;
+  
+  signAndExecuteWith(
+    tx: HederaTransaction,
+    signer: SignerRef,
+  ): Promise<TransactionResult>;
+  
+  freezeTx(transaction: HederaTransaction): HederaTransaction;
+}
+
+interface TransactionResult {
+  transactionId: string;
+  success: boolean;
+  receipt: TransactionReceipt;
+  accountId?: string;
+  tokenId?: string;
+  topicId?: string;
+  consensusTimestamp: string;
+}
+
+type SignerRef = {
+  keyRefId?: string;
+  publicKey?: string;
+};
+```
+
+```typescript Usage Example
+const result = await api.txExecution.signAndExecute(transaction);
+
+if (result.success) {
+  console.log('Transaction ID:', result.transactionId);
+  console.log('Account ID:', result.accountId);
+}
+```
+</CodeGroup>
+
+### State Service
+
+Provides namespaced, versioned state management with Zustand.
+
+<CodeGroup>
+```typescript Interface
+interface StateService {
+  get<T>(namespace: string, key: string): T | undefined;
+  set<T>(namespace: string, key: string, value: T): void;
+  has(namespace: string, key: string): boolean;
+  delete(namespace: string, key: string): void;
+  clear(namespace: string): void;
+  list(namespace: string): Array<{ key: string; value: unknown }>;
+  getNamespaces(): string[];
+  getKeys(namespace: string): string[];
+}
+```
+
+```typescript Usage Example
+// Store data
+api.state.set('my-plugin-data', 'user-123', {
+  name: 'John Doe',
+  accountId: '0.0.123456',
+});
+
+// Retrieve data
+const user = api.state.get('my-plugin-data', 'user-123');
+
+// Check if data exists
+const hasUser = api.state.has('my-plugin-data', 'user-123');
+
+// List all data in namespace
+const allUsers = api.state.list('my-plugin-data');
+```
+</CodeGroup>
+
+### Mirror Node Service
+
+Provides comprehensive access to Hedera Mirror Node API.
+
+<CodeGroup>
+```typescript Interface
+interface HederaMirrornodeService {
+  // Account operations
+  getAccount(accountId: string): Promise<AccountResponse>;
+  getAccountHBarBalance(accountId: string): Promise<bigint>;
+  getAccountTokenBalances(
+    accountId: string,
+    tokenId?: string,
+  ): Promise<TokenBalancesResponse>;
+  
+  // Token operations
+  getTokenInfo(tokenId: string): Promise<TokenInfo>;
+  getNftInfo(tokenId: string, serialNumber: number): Promise<NftInfo>;
+  
+  // Topic operations
+  getTopicInfo(topicId: string): Promise<TopicInfo>;
+  getTopicMessages(
+    queryParams: TopicMessagesQueryParams,
+  ): Promise<TopicMessagesResponse>;
+  
+  // Transaction operations
+  getTransactionRecord(
+    transactionId: string,
+    nonce?: number,
+  ): Promise<TransactionDetailsResponse>;
+}
+```
+
+```typescript Account Info
+const account = await api.mirror.getAccount('0.0.123456');
+console.log(`Balance: ${account.balance.balance}`);
+
+const balance = await api.mirror.getAccountHBarBalance('0.0.123456');
+console.log(`Balance: ${balance.toString()} tinybars`);
+```
+
+```typescript Token Balances
+const tokenBalances = await api.mirror.getAccountTokenBalances('0.0.123456');
+console.log(`Tokens: ${tokenBalances.tokens.length}`);
+```
+
+```typescript Topic Messages
+const messages = await api.mirror.getTopicMessages({
+  topicId: '0.0.123456',
+  limit: 10,
+});
+console.log(`Messages: ${messages.messages.length}`);
+```
+</CodeGroup>
+
+### Network Service
+
+Manages network configuration, selection, and per-network operator credentials.
+
+<CodeGroup>
+```typescript Interface
+interface NetworkService {
+  getCurrentNetwork(): SupportedNetwork;
+  setNetwork(network: SupportedNetwork): void;
+  getAvailableNetworks(): string[];
+  getNetworkConfig(network: string): NetworkConfig;
+  switchNetwork(network: SupportedNetwork): void;
+  getLocalnetConfig(): LocalnetConfig;
+  isNetworkAvailable(network: string): boolean;
+  setOperator(
+    network: SupportedNetwork,
+    operator: { accountId: string; keyRefId: string },
+  ): void;
+  getOperator(
+    network: SupportedNetwork,
+  ): { accountId: string; keyRefId: string } | null;
+  hasAnyOperator(): boolean;
+}
+
+interface NetworkConfig {
+  name: string;
+  rpcUrl: string;
+  mirrorNodeUrl: string;
+  chainId: string;
+  explorerUrl?: string;
+  isTestnet: boolean;
+  operator?: {
+    accountId: string;
+    keyRefId: string;
+  };
+}
+```
+
+```typescript Usage Example
+const currentNetwork = api.network.getCurrentNetwork();
+const config = api.network.getNetworkConfig(currentNetwork);
+const availableNetworks = api.network.getAvailableNetworks();
+
+// Temporarily set network (in-memory only)
+api.network.setNetwork('previewnet');
+
+// Switch network permanently (persists to state)
+api.network.switchNetwork('testnet');
+
+// Set operator for specific network
+api.network.setOperator('testnet', {
+  accountId: '0.0.123456',
+  keyRefId: 'kr_test123',
+});
+
+// Get operator for current network
+const operator = api.network.getOperator(currentNetwork);
+```
+</CodeGroup>
+
+<Info>
+**Interactive Setup:** When an operator is not configured and a command requiring it is executed interactively (human output mode), the CLI automatically launches an operator initialization wizard that adapts based on whether this is the first initialization.
+</Info>
+
+### Config Service
+
+Provides type-safe access to CLI configuration options.
+
+<CodeGroup>
+```typescript Interface
+interface ConfigService {
+  listOptions(): ConfigOptionDescriptor[];
+  getOption<T = boolean | number | string>(name: string): T;
+  setOption(name: string, value: boolean | number | string): void;
+}
+
+interface ConfigOptionDescriptor {
+  name: string;
+  type: 'boolean' | 'number' | 'string' | 'enum';
+  value: boolean | number | string;
+  allowedValues?: string[];
+}
+```
+
+```typescript Usage Example
+const options = api.config.listOptions();
+const keyManager = api.config.getOption<string>('default_key_manager');
+api.config.setOption('log_level', 'debug');
+```
+</CodeGroup>
+
+**Configuration Options:**
+
+- `ed25519_support_enabled` (boolean, default: false)
+- `default_key_manager` (enum: 'local' | 'local_encrypted', default: 'local')
+- `log_level` (enum: 'silent' | 'error' | 'warn' | 'info' | 'debug', default: 'silent')
+- `skip_confirmations` (boolean, default: false)
+
+### Logger Service
+
+Provides structured logging capabilities with configurable log levels.
+
+<CodeGroup>
+```typescript Interface
+interface Logger {
+  info(message: string): void;
+  error(message: string): void;
+  warn(message: string): void;
+  debug(message: string): void;
+  setLevel(level: LogLevel): void;
+}
+
+type LogLevel = 'silent' | 'error' | 'warn' | 'info' | 'debug';
+```
+
+```typescript Usage Example
+api.logger.info('Processing request...');
+api.logger.warn('Deprecated feature used');
+api.logger.error('Failed to process request');
+api.logger.debug('Debug information...');
+```
+</CodeGroup>
+
+**Log Level Behavior:**
+
+- `silent` – no logs (default)
+- `error` – only critical errors
+- `warn` – warnings + errors
+- `info` – normal informational logs + warnings + errors
+- `debug` – debug details + info + warn + error
+
+<Note>
+All logger output is written to **stderr** so that structured command output on stdout remains clean and can be piped or parsed safely.
+</Note>
+
+### KMS Service
+
+Manages operator credentials and key management securely. **Private keys are never exposed to other services**—all signing operations are handled internally.
+
+<CodeGroup>
+```typescript Interface
+interface KmsService {
+  createLocalPrivateKey(
+    keyType: KeyAlgorithm,
+    labels?: string[],
+  ): { keyRefId: string; publicKey: string };
+  
+  importPrivateKey(
+    keyType: KeyAlgorithm,
+    privateKey: string,
+    labels?: string[],
+  ): { keyRefId: string; publicKey: string };
+  
+  getPublicKey(keyRefId: string): string | null;
+  getSignerHandle(keyRefId: string): KmsSignerService;
+  findByPublicKey(publicKey: string): string | null;
+  
+  list(): Array<{
+    keyRefId: string;
+    type: CredentialType;
+    publicKey: string;
+    labels?: string[];
+  }>;
+  
+  remove(keyRefId: string): void;
+  createClient(network: SupportedNetwork): Client;
+  
+  signTransaction(
+    transaction: HederaTransaction,
+    keyRefId: string,
+  ): Promise<void>;
+}
+```
+
+```typescript Create & Import Keys
+// Create new key (private keys encrypted and stored securely)
+const keyPair = api.kms.createLocalPrivateKey('ECDSA', ['my-key']);
+
+const imported = api.kms.importPrivateKey(
+  'ECDSA',
+  'private-key-string',
+  ['imported']
+);
+
+// Get public key (only public keys exposed, never private)
+const publicKey = api.kms.getPublicKey(keyPair.keyRefId);
+
+// List all keys (returns metadata, no private keys)
+const allKeys = api.kms.list();
+```
+
+```typescript Sign Transaction
+// Sign using keyRefId (private key never leaves KMS)
+const transaction = new AccountCreateTransaction();
+await api.kms.signTransaction(transaction, keyPair.keyRefId);
+
+// Get signer handle (opaque handle, no key exposure)
+const signer = api.kms.getSignerHandle(keyPair.keyRefId);
+const signature = await signer.sign(messageBytes);
+
+// Create Hedera client (uses network-specific operator)
+const client = api.kms.createClient('testnet');
+```
+</CodeGroup>
+
+**Storage Options:**
+
+- **`local`** - Keys stored as plain text (development/testing)
+- **`local_encrypted`** - Keys encrypted using AES-256-GCM (production)
+
+Configure via: `hcli config set -o default_key_manager -v local|local_encrypted`
+
+## Type Definitions
+
+All Core API types are exported from `@/core`:
+
+```typescript
+import type {
+  // Core API
+  CoreApi,
+  CommandHandlerArgs,
+  CommandResult,
+  
+  // Services
+  AccountService,
+  TokenService,
+  StateService,
+  NetworkService,
+  ConfigService,
+  Logger,
+  KmsService,
+  
+  // Shared Types
+  Account,
+  Token,
+  Topic,
+  SupportedNetwork,
+  
+  // Plugin Types
+  PluginManifest,
+  CommandSpec,
+  CommandOption,
+} from '@/core';
+```
+
+## Error Types
+
+All error types are exported from `@/core/errors`:
+
+```typescript
+import {
+  ValidationError,
+  NotFoundError,
+  NetworkError,
+  AuthorizationError,
+  ConfigurationError,
+  TransactionError,
+  StateError,
+  FileError,
+} from '@/core';
+```
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Plugin Development" icon="puzzle-piece" href="/development/plugin-development">
+    Learn how to create custom plugins
+  </Card>
+  <Card title="Testing Guide" icon="flask" href="/development/testing">
+    Write tests for your plugins
+  </Card>
+  <Card title="Schema Reference" icon="database" href="/api/core/schemas">
+    Common validation schemas
+  </Card>
+  <Card title="Plugin Architecture" icon="sitemap" href="/concepts/plugin-architecture">
+    System architecture overview
+  </Card>
+</CardGroup>

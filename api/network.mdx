@@ -1,0 +1,235 @@
+---
+title: 'Network Commands'
+description: 'API reference for Hedera network management commands'
+---
+
+## Overview
+
+The network plugin provides commands for managing Hedera network configurations and switching between different networks (mainnet, testnet, previewnet, localnet).
+
+## Commands
+
+### hcli network list
+
+List all available networks with their configuration and health status.
+
+```bash
+hcli network list
+```
+
+**Example:**
+
+```bash
+hcli network list
+```
+
+Displays information about all available networks including:
+- Network name
+- RPC URL
+- Mirror Node URL
+- Chain ID
+- Current operator (if configured)
+- Health status
+
+---
+
+### hcli network use
+
+Switch the active network to the specified network name.
+
+```bash
+hcli network use <network>
+```
+
+<ParamField path="network" type="string" required>
+  Network name: `testnet`, `mainnet`, `previewnet`, or `localnet`
+</ParamField>
+
+**Example:**
+
+```bash
+# Switch to testnet
+hcli network use testnet
+
+# Switch to mainnet
+hcli network use mainnet
+
+# Switch to localnet
+hcli network use localnet
+```
+
+<Info>
+  Switching networks will use the operator configured for that network. If no operator is configured, you'll be prompted to set one.
+</Info>
+
+---
+
+### hcli network get-operator
+
+Get operator credentials for the current network.
+
+```bash
+hcli network get-operator
+```
+
+**Example:**
+
+```bash
+hcli network get-operator
+```
+
+Displays:
+- Operator account ID
+- Key reference ID
+- Network name
+
+---
+
+### hcli network set-operator
+
+Set operator credentials for signing transactions on the current network.
+
+```bash
+hcli network set-operator --operator <credentials> [options]
+```
+
+<ParamField path="--operator" type="string" required>
+  Operator credentials. Can be `accountId:privateKey` pair, key reference or account alias
+</ParamField>
+
+<ParamField path="--key-manager" type="string" optional>
+  Key manager to use: `local` or `local_encrypted` (defaults to config setting)
+</ParamField>
+
+**Example:**
+
+```bash
+# Set operator with account ID and private key
+hcli network set-operator --operator "0.0.123456:302e020100..."
+
+# Set operator using key reference
+hcli network set-operator --operator kr_mykey123
+
+# Set operator using account alias
+hcli network set-operator --operator my-operator-account
+
+# Use encrypted key manager
+hcli network set-operator --operator "0.0.123456:302e..." \
+  --key-manager local_encrypted
+```
+
+<Warning>
+  The operator account must have sufficient HBAR balance to pay for transaction fees.
+</Warning>
+
+## Network Configuration
+
+### Supported Networks
+
+<ParamField path="testnet" type="network">
+  **Testnet** - Free test network for development
+  - Chain ID: 296
+  - Free HBAR from faucet
+  - Recommended for testing
+</ParamField>
+
+<ParamField path="mainnet" type="network">
+  **Mainnet** - Production network
+  - Chain ID: 295
+  - Real HBAR required
+  - Use for production deployments
+</ParamField>
+
+<ParamField path="previewnet" type="network">
+  **Previewnet** - Preview of upcoming features
+  - Chain ID: 297
+  - Test new features before mainnet release
+</ParamField>
+
+<ParamField path="localnet" type="network">
+  **Localnet** - Local development network
+  - Chain ID: 298
+  - Requires local Hedera node setup
+  - For offline development
+</ParamField>
+
+## Output Schemas
+
+All network commands output structured JSON when using `--output json`.
+
+### List Networks Output
+
+<ResponseField name="networks" type="array">
+  Array of network configurations
+  
+  <Expandable title="Network Object">
+    <ResponseField name="name" type="string">
+      Network name (testnet, mainnet, previewnet, localnet)
+    </ResponseField>
+    
+    <ResponseField name="rpcUrl" type="string">
+      RPC endpoint URL
+    </ResponseField>
+    
+    <ResponseField name="mirrorNodeUrl" type="string">
+      Mirror Node API URL
+    </ResponseField>
+    
+    <ResponseField name="chainId" type="number">
+      Network chain ID
+    </ResponseField>
+    
+    <ResponseField name="isActive" type="boolean">
+      Whether this is the currently active network
+    </ResponseField>
+    
+    <ResponseField name="operator" type="object" optional>
+      Operator configuration for this network
+      
+      <Expandable title="Operator Object">
+        <ResponseField name="accountId" type="string">
+          Operator account ID
+        </ResponseField>
+        
+        <ResponseField name="keyRefId" type="string">
+          Key reference ID for the operator's private key
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Get Operator Output
+
+<ResponseField name="accountId" type="string">
+  Operator account ID
+</ResponseField>
+
+<ResponseField name="keyRefId" type="string">
+  Key reference ID
+</ResponseField>
+
+<ResponseField name="network" type="string">
+  Network name
+</ResponseField>
+
+### Set Operator Output
+
+<ResponseField name="accountId" type="string">
+  Operator account ID that was set
+</ResponseField>
+
+<ResponseField name="keyRefId" type="string">
+  Key reference ID for the operator's credentials
+</ResponseField>
+
+<ResponseField name="network" type="string">
+  Network where the operator was configured
+</ResponseField>
+
+## Related Documentation
+
+- [Network Plugin Guide](/plugins/network)
+- [Networks Concept](/concepts/networks)
+- [Operators and Payers](/concepts/operators-and-payers)
+- [Configuration Guide](/configuration)

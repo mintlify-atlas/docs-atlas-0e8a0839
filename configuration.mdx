@@ -1,0 +1,533 @@
+---
+title: Configuration
+description: Configure networks, operators, key management, and CLI settings
+---
+
+Hiero CLI provides extensive configuration options to customize your development workflow. This guide covers network setup, operator management, key storage, and state directory configuration.
+
+## Network Configuration
+
+### Available Networks
+
+Hiero CLI supports four networks out of the box:
+
+<CardGroup cols={2}>
+  <Card title="Testnet" icon="flask">
+    **Default network** for development and testing. Free HBAR available from the faucet.
+  </Card>
+  
+  <Card title="Mainnet" icon="globe">
+    Production network with real HBAR. Use for production deployments.
+  </Card>
+  
+  <Card title="Previewnet" icon="eye">
+    Preview upcoming features before they reach mainnet.
+  </Card>
+  
+  <Card title="Localnet" icon="server">
+    Local development network running on your machine.
+  </Card>
+</CardGroup>
+
+### Viewing Networks
+
+List all available networks with their configuration:
+
+```bash
+hcli network list
+```
+
+This displays:
+- Network name and active status
+- Configured operator (if any)
+- Mirror Node and RPC URLs (for active network)
+- Health status of endpoints (for active network)
+
+### Switching Networks
+
+Change the default network globally:
+
+<CodeGroup>
+```bash Testnet (Default)
+hcli network use --global testnet
+```
+
+```bash Mainnet
+hcli network use --global mainnet
+```
+
+```bash Previewnet
+hcli network use --global previewnet
+```
+
+```bash Localnet
+hcli network use --global localnet
+```
+</CodeGroup>
+
+You can also use the short form `-g`:
+
+```bash
+hcli network use -g mainnet
+```
+
+<Tip>
+  To execute a single command on a different network without switching, use the `--network` or `-N` flag:
+  
+  ```bash
+  hcli account balance --account 0.0.123456 --network mainnet
+  ```
+</Tip>
+
+### Network Override Flag
+
+The `--network` (or `-N`) global flag works with any command:
+
+```bash
+# Transfer HBAR on mainnet while default is testnet
+hcli hbar transfer --to 0.0.123456 --amount 10 --network mainnet
+
+# Set operator for specific network
+hcli network set-operator --operator 0.0.123:302e... --network testnet
+
+# Create account on previewnet
+hcli account create --balance 10 --name test-account --network previewnet
+```
+
+## Operator Configuration
+
+The operator is the account that signs and pays for transactions. Each network can have its own operator.
+
+### Setting an Operator
+
+You can configure an operator in two ways:
+
+<Tabs>
+  <Tab title="Using Account-ID:Private-Key">
+    Provide the account ID and private key directly:
+
+    ```bash
+    hcli network set-operator --operator 0.0.123456:302e020100300506032b657004220420... --network testnet
+    ```
+
+    The format is: `account-id:private-key`
+
+    <Note>
+      The private key should be DER encoded. You receive this when you create an account on the Hedera Portal.
+    </Note>
+  </Tab>
+
+  <Tab title="Using Account Name">
+    If you've already imported an account with a name, you can reference it:
+
+    ```bash
+    # First import the account
+    hcli account import --id 0.0.123456 --key 302e... --name my-operator
+
+    # Then set it as operator
+    hcli network set-operator --operator my-operator --network testnet
+    ```
+
+    This approach keeps your credentials organized and reusable.
+  </Tab>
+</Tabs>
+
+### Viewing Current Operator
+
+Check which operator is configured for the current or a specific network:
+
+```bash
+# Get operator for current network
+hcli network get-operator
+
+# Get operator for specific network
+hcli network get-operator --network mainnet
+```
+
+### Multiple Network Operators
+
+You can configure different operators for each network:
+
+```bash
+# Testnet operator
+hcli network set-operator --operator 0.0.123:302e... --network testnet
+
+# Mainnet operator
+hcli network set-operator --operator 0.0.456:302e... --network mainnet
+
+# Previewnet operator
+hcli network set-operator --operator 0.0.789:302e... --network previewnet
+```
+
+The CLI automatically uses the correct operator when you switch networks.
+
+### Interactive Operator Setup
+
+When running commands interactively, if no operator is configured, the CLI launches an **initialization wizard** that guides you through:
+
+1. Entering your Account ID
+2. Entering your Private Key
+3. Selecting a Key Manager (encrypted or plain text)
+4. Configuring ED25519 support
+
+<Warning>
+  In script mode (non-interactive), if no operator is configured, an error is thrown. Always configure your operator before running automated scripts.
+</Warning>
+
+## Payer Override
+
+The `--payer` (or `-P`) global flag allows you to use a different account to pay transaction fees:
+
+<CodeGroup>
+```bash Using Account Name
+hcli hbar transfer --to 0.0.999999 --amount 5 --payer my-payer-account
+```
+
+```bash Using Account-ID:Private-Key
+hcli hbar transfer --to 0.0.999999 --amount 5 --payer 0.0.123456:302e...
+```
+
+```bash Combined with Network Flag
+hcli token create-ft --tokenName MyToken --symbol MTK --network testnet --payer alice
+```
+</CodeGroup>
+
+<Note>
+  The payer account must have sufficient HBAR to cover all transaction fees. The payer is used for **all transactions** executed by the command.
+</Note>
+
+## Key Management
+
+Hiero CLI provides secure key storage with two options:
+
+### Storage Modes
+
+<Tabs>
+  <Tab title="Local (Plain Text)">
+    **Storage Mode**: `local`
+
+    Private keys are stored as plain text in the state directory.
+
+    **Use for**:
+    - Development and testing
+    - Local environments
+    - Quick prototyping
+
+    **Security**: ⚠️ Keys are stored unencrypted
+
+    ```bash
+    # Set as default
+    hcli config set -o default_key_manager -v local
+
+    # Use for specific operation
+    hcli account import --id 0.0.123 --key 302e... --name dev-account --key-manager local
+    ```
+  </Tab>
+
+  <Tab title="Local Encrypted (AES-256-GCM)">
+    **Storage Mode**: `local_encrypted`
+
+    Private keys are encrypted using AES-256-GCM before storage.
+
+    **Use for**:
+    - Production environments
+    - Sensitive operations
+    - Mainnet credentials
+
+    **Security**: ✅ Keys are encrypted at rest
+
+    ```bash
+    # Set as default (recommended)
+    hcli config set -o default_key_manager -v local_encrypted
+
+    # Use for specific operation
+    hcli network set-operator --operator 0.0.123:302e... --network mainnet --key-manager local_encrypted
+    ```
+  </Tab>
+</Tabs>
+
+### Setting Default Key Manager
+
+Configure the default key storage method:
+
+```bash
+# Use encrypted storage (recommended for production)
+hcli config set -o default_key_manager -v local_encrypted
+
+# Use plain text storage (development only)
+hcli config set -o default_key_manager -v local
+```
+
+### Per-Operation Override
+
+Override the default key manager for individual operations:
+
+```bash
+# Import with encrypted storage
+hcli account import --id 0.0.123 --key 302e... --name prod-account --key-manager local_encrypted
+
+# Create account with plain text storage
+hcli account create --balance 10 --name dev-account --key-manager local
+
+# Set operator with encrypted storage
+hcli network set-operator --operator 0.0.123:302e... --network mainnet --key-manager local_encrypted
+```
+
+<Warning>
+  **Production Best Practice**: Always use `local_encrypted` for mainnet operators and production credentials.
+</Warning>
+
+## State Directory
+
+The CLI stores configuration and state data in a dedicated directory.
+
+### Default Location
+
+```bash
+~/.hiero-cli/state/
+```
+
+On different operating systems:
+- **macOS/Linux**: `/home/username/.hiero-cli/state/`
+- **Windows**: `C:\Users\username\.hiero-cli\state\`
+
+### State Structure
+
+Each plugin manages its own state file:
+
+```
+~/.hiero-cli/state/
+├── account-accounts.json    # Account data
+├── credentials.json          # KMS credentials
+├── network.json              # Network operators
+├── config.json               # CLI configuration
+└── ...
+```
+
+<Note>
+  State files are managed automatically by the CLI. Manual editing is not recommended as it may cause corruption.
+</Note>
+
+### State Namespaces
+
+Plugins use isolated state namespaces:
+
+- `account-accounts` - Account data (without private keys)
+- `credentials` - Secure key storage
+- `network` - Network operator configuration
+- `config` - CLI configuration options
+- `alias` - Account name registrations
+
+## CLI Configuration Options
+
+View and modify CLI behavior using configuration commands:
+
+### List All Options
+
+```bash
+hcli config list
+```
+
+Shows all available configuration options with their current values.
+
+### Available Options
+
+<AccordionGroup>
+  <Accordion title="default_key_manager">
+    **Type**: enum (`local` | `local_encrypted`)
+    
+    **Default**: `local`
+
+    Controls how private keys are stored.
+
+    ```bash
+    hcli config set -o default_key_manager -v local_encrypted
+    ```
+  </Accordion>
+
+  <Accordion title="log_level">
+    **Type**: enum (`silent` | `error` | `warn` | `info` | `debug`)
+    
+    **Default**: `silent`
+
+    Controls CLI logging verbosity.
+
+    ```bash
+    hcli config set -o log_level -v info
+    ```
+  </Accordion>
+
+  <Accordion title="skip_confirmations">
+    **Type**: boolean
+    
+    **Default**: `false`
+
+    Skip interactive confirmation prompts.
+
+    ```bash
+    hcli config set -o skip_confirmations -v true
+    ```
+  </Accordion>
+
+  <Accordion title="ed25519_support_enabled">
+    **Type**: boolean
+    
+    **Default**: `false`
+
+    Enable ED25519 key algorithm support.
+
+    ```bash
+    hcli config set -o ed25519_support_enabled -v true
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### Setting Configuration Values
+
+```bash
+# Set a configuration option
+hcli config set -o <option-name> -v <value>
+
+# Examples
+hcli config set -o default_key_manager -v local_encrypted
+hcli config set -o log_level -v debug
+hcli config set -o skip_confirmations -v true
+```
+
+### Getting Configuration Values
+
+```bash
+# View specific option
+hcli config get -o default_key_manager
+
+# View all options
+hcli config list
+```
+
+## Localnet Configuration
+
+To connect to a local Hedera network for development:
+
+### Default Localnet Settings
+
+The CLI includes default localnet configuration:
+
+```typescript
+{
+  "localNodeAddress": "127.0.0.1:50211",
+  "localNodeAccountId": "0.0.3",
+  "localNodeMirrorAddressGRPC": "127.0.0.1:5600",
+  "rpcUrl": "http://localhost:7546",
+  "mirrorNodeUrl": "http://localhost:5551/api/v1"
+}
+```
+
+### Setting Up Localnet
+
+<Steps>
+  <Step title="Start Local Hedera Network">
+    Follow the [Hedera documentation](https://docs.hedera.com/hedera/tutorials/more-tutorials/how-to-set-up-a-hedera-local-node) to set up a local node.
+  </Step>
+
+  <Step title="Configure Localnet Operator">
+    ```bash
+    hcli network set-operator --operator 0.0.2:302e020100300506032b65700123456789132178e72057a1d7528025956fe39b0b847f200ab59b2fdd367017f3087137 --network localnet
+    ```
+
+    <Note>
+      The example key above is the default key for local networks. Replace with your actual local network credentials if different.
+    </Note>
+  </Step>
+
+  <Step title="Switch to Localnet">
+    ```bash
+    hcli network use --global localnet
+    ```
+  </Step>
+
+  <Step title="Verify Connection">
+    ```bash
+    hcli network list
+    ```
+
+    Check that localnet shows as the active network.
+  </Step>
+</Steps>
+
+## Security Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Use Encrypted Storage" icon="lock">
+    Always use `local_encrypted` key manager for mainnet and production credentials.
+  </Card>
+  
+  <Card title="Separate Operators" icon="users">
+    Use different operator accounts for each network (testnet, mainnet, etc.).
+  </Card>
+  
+  <Card title="Minimum Balance" icon="wallet">
+    Keep operator accounts funded with at least 1 HBAR for transaction fees.
+  </Card>
+  
+  <Card title="Protect State Directory" icon="shield">
+    Ensure `~/.hiero-cli/state/` has appropriate file permissions and is backed up.
+  </Card>
+</CardGroup>
+
+<Warning>
+  **Never commit** your `~/.hiero-cli/state/` directory or private keys to version control. Add `.hiero-cli` to your `.gitignore`.
+</Warning>
+
+## Environment-Specific Configuration
+
+### Development Environment
+
+```bash
+# Use testnet with plain text storage
+hcli network use -g testnet
+hcli config set -o default_key_manager -v local
+hcli config set -o log_level -v debug
+```
+
+### CI/CD Environment
+
+```bash
+# Use script mode with confirmations skipped
+hcli config set -o skip_confirmations -v true
+hcli config set -o log_level -v error
+
+# Use environment variables or secrets for operator credentials
+hcli network set-operator --operator ${HEDERA_ACCOUNT_ID}:${HEDERA_PRIVATE_KEY} --network testnet
+```
+
+### Production Environment
+
+```bash
+# Use mainnet with encrypted storage
+hcli network use -g mainnet
+hcli config set -o default_key_manager -v local_encrypted
+hcli config set -o log_level -v warn
+
+# Set production operator with encryption
+hcli network set-operator --operator 0.0.123:302e... --network mainnet --key-manager local_encrypted
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Account Plugin" icon="user" href="/plugins/account">
+    Learn about all account management commands
+  </Card>
+  
+  <Card title="HBAR Plugin" icon="money-bill-transfer" href="/plugins/hbar">
+    Explore HBAR transfer operations
+  </Card>
+  
+  <Card title="Token Plugin" icon="coins" href="/plugins/token">
+    Create and manage tokens (FT and NFT)
+  </Card>
+  
+  <Card title="Network Plugin" icon="network-wired" href="/plugins/network">
+    Advanced network management features
+  </Card>
+</CardGroup>

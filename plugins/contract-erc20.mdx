@@ -1,0 +1,540 @@
+---
+title: 'Contract ERC-20 Plugin'
+description: 'Interact with ERC-20 token contracts on Hedera'
+---
+
+## Overview
+
+The Contract ERC-20 plugin provides commands to call standard ERC-20 (EIP-20) smart contract functions on Hedera. Use this plugin to interact with deployed ERC-20 token contracts.
+
+<Note>
+  Contracts must be deployed first using the [Contract Plugin](/plugins/contract).
+</Note>
+
+## Commands
+
+### View Functions (Read-Only)
+
+<CardGroup cols={3}>
+  <Card title="name" icon="tag" href="#name">
+    Get token name
+  </Card>
+  <Card title="symbol" icon="font" href="#symbol">
+    Get token symbol
+  </Card>
+  <Card title="decimals" icon="hashtag" href="#decimals">
+    Get token decimals
+  </Card>
+  <Card title="total-supply" icon="coins" href="#total-supply">
+    Get total supply
+  </Card>
+  <Card title="balance-of" icon="wallet" href="#balance-of">
+    Get account balance
+  </Card>
+  <Card title="allowance" icon="scale-balanced" href="#allowance">
+    Get approved amount
+  </Card>
+</CardGroup>
+
+### State-Changing Functions (Require Transaction)
+
+<CardGroup cols={3}>
+  <Card title="transfer" icon="arrow-right" href="#transfer">
+    Transfer tokens
+  </Card>
+  <Card title="transfer-from" icon="share" href="#transfer-from">
+    Transfer from approved account
+  </Card>
+  <Card title="approve" icon="check" href="#approve">
+    Approve spender
+  </Card>
+</CardGroup>
+
+---
+
+## name
+
+Get the name of an ERC-20 token.
+
+### Syntax
+
+```bash
+hcli contract-erc20 name --contract <id-or-alias>
+```
+
+### Options
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias or contract ID.
+</ParamField>
+
+### Examples
+
+```bash
+# Query by alias
+hcli contract-erc20 name --contract my-token
+
+# Query by contract ID
+hcli contract-erc20 name --contract 0.0.123456
+```
+
+### Output
+
+```json
+{
+  "name": "MyToken"
+}
+```
+
+---
+
+## symbol
+
+Get the symbol of an ERC-20 token.
+
+### Syntax
+
+```bash
+hcli contract-erc20 symbol --contract <id-or-alias>
+```
+
+### Options
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias or contract ID.
+</ParamField>
+
+### Examples
+
+```bash
+hcli contract-erc20 symbol --contract my-token
+```
+
+### Output
+
+```json
+{
+  "symbol": "MTK"
+}
+```
+
+---
+
+## decimals
+
+Get the number of decimals for an ERC-20 token.
+
+### Syntax
+
+```bash
+hcli contract-erc20 decimals --contract <id-or-alias>
+```
+
+### Options
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias or contract ID.
+</ParamField>
+
+### Examples
+
+```bash
+hcli contract-erc20 decimals --contract my-token
+```
+
+### Output
+
+```json
+{
+  "decimals": 18
+}
+```
+
+---
+
+## total-supply
+
+Get the total supply of an ERC-20 token.
+
+### Syntax
+
+```bash
+hcli contract-erc20 total-supply --contract <id-or-alias>
+```
+
+### Options
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias or contract ID.
+</ParamField>
+
+### Examples
+
+```bash
+hcli contract-erc20 total-supply --contract my-token
+```
+
+### Output
+
+```json
+{
+  "totalSupply": "1000000000000000000000000"
+}
+```
+
+---
+
+## balance-of
+
+Get the token balance of an account.
+
+### Syntax
+
+```bash
+hcli contract-erc20 balance-of --contract <id-or-alias> --account <account>
+```
+
+### Options
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias, contract ID, or EVM address.
+</ParamField>
+
+<ParamField path="account" type="string" required>
+  Account represented by alias, account ID, or EVM address.
+</ParamField>
+
+### Examples
+
+```bash
+# Query by alias
+hcli contract-erc20 balance-of --contract my-token --account alice
+
+# Query by ID
+hcli contract-erc20 balance-of --contract 0.0.123456 --account 0.0.789012
+
+# Query by EVM address
+hcli contract-erc20 balance-of -c 0x123... -a 0xabc...
+```
+
+### Output
+
+```json
+{
+  "balance": "1000000000000000000000"
+}
+```
+
+---
+
+## allowance
+
+Get the approved amount from owner to spender.
+
+### Syntax
+
+```bash
+hcli contract-erc20 allowance --contract <id-or-alias> --owner <account> --spender <account>
+```
+
+### Options
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias, contract ID, or EVM address.
+</ParamField>
+
+<ParamField path="owner" type="string" required>
+  Owner account represented by alias, account ID, or EVM address.
+</ParamField>
+
+<ParamField path="spender" type="string" required>
+  Spender account represented by alias, account ID, or EVM address.
+</ParamField>
+
+### Examples
+
+```bash
+hcli contract-erc20 allowance \
+  --contract my-token \
+  --owner alice \
+  --spender bob
+```
+
+### Output
+
+```json
+{
+  "allowance": "500000000000000000000"
+}
+```
+
+---
+
+## transfer
+
+Transfer tokens from the operator account to a recipient.
+
+### Syntax
+
+```bash
+hcli contract-erc20 transfer --contract <id-or-alias> --to <account> --value <amount> [options]
+```
+
+### Options
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias, contract ID, or EVM address.
+</ParamField>
+
+<ParamField path="to" type="string" required>
+  Recipient represented by alias, account ID, or EVM address.
+</ParamField>
+
+<ParamField path="value" type="number" required>
+  Amount to transfer (integer, in token base units).
+</ParamField>
+
+<ParamField path="gas" type="number" default="100000">
+  Gas for function call.
+</ParamField>
+
+### Examples
+
+```bash
+# Transfer using aliases
+hcli contract-erc20 transfer \
+  --contract my-token \
+  --to bob \
+  --value 1000
+
+# Transfer with custom gas
+hcli contract-erc20 transfer \
+  -c my-token \
+  -t 0x123... \
+  -v 500 \
+  -g 150000
+```
+
+### Output
+
+```json
+{
+  "contractId": "0.0.123456",
+  "network": "testnet",
+  "transactionId": "0.0.2@1700000000.123456789"
+}
+```
+
+---
+
+## transfer-from
+
+Transfer tokens from one account to another. Requires prior approval from the `from` account to the operator.
+
+### Syntax
+
+```bash
+hcli contract-erc20 transfer-from --contract <id-or-alias> --from <account> --to <account> --value <amount> [options]
+```
+
+### Options
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias, contract ID, or EVM address.
+</ParamField>
+
+<ParamField path="from" type="string" required>
+  Source account represented by alias, account ID, or EVM address.
+</ParamField>
+
+<ParamField path="to" type="string" required>
+  Recipient represented by alias, account ID, or EVM address.
+</ParamField>
+
+<ParamField path="value" type="number" required>
+  Amount to transfer (integer, in token base units).
+</ParamField>
+
+<ParamField path="gas" type="number" default="100000">
+  Gas for function call.
+</ParamField>
+
+### Examples
+
+```bash
+hcli contract-erc20 transfer-from \
+  --contract my-token \
+  --from alice \
+  --to bob \
+  --value 100
+```
+
+<Note>
+  The `from` account must have previously approved the operator (via `approve` command) to spend tokens on their behalf.
+</Note>
+
+### Output
+
+```json
+{
+  "contractId": "0.0.123456",
+  "network": "testnet",
+  "transactionId": "0.0.2@1700000000.123456789"
+}
+```
+
+---
+
+## approve
+
+Approve a spender to transfer tokens on behalf of the operator.
+
+### Syntax
+
+```bash
+hcli contract-erc20 approve --contract <id-or-alias> --spender <account> --value <amount> [options]
+```
+
+### Options
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias, contract ID, or EVM address.
+</ParamField>
+
+<ParamField path="spender" type="string" required>
+  Spender account represented by alias, account ID, or EVM address.
+</ParamField>
+
+<ParamField path="value" type="number" required>
+  Approval amount (integer, in token base units).
+</ParamField>
+
+<ParamField path="gas" type="number" default="100000">
+  Gas for function call.
+</ParamField>
+
+### Examples
+
+```bash
+# Approve spender
+hcli contract-erc20 approve \
+  --contract my-token \
+  --spender bob \
+  --value 500
+
+# Approve with custom gas
+hcli contract-erc20 approve \
+  -c my-token \
+  -s 0xabc... \
+  -v 1000 \
+  -g 150000
+```
+
+### Output
+
+```json
+{
+  "contractId": "0.0.123456",
+  "network": "testnet",
+  "transactionId": "0.0.2@1700000000.123456789"
+}
+```
+
+---
+
+## Identity Resolution
+
+Contract and account parameters support flexible referencing:
+
+| Format      | Example                  | Description                        |
+| ----------- | ------------------------ | ---------------------------------- |
+| Alias       | `my-token`, `alice`      | Resolved via alias service         |
+| Entity ID   | `0.0.123456`             | Hedera entity ID format            |
+| EVM Address | `0x1234567890abcdef...`  | Hexadecimal EVM address            |
+
+**Examples:**
+
+```bash
+# Using aliases
+hcli contract-erc20 balance-of --contract my-token --account alice
+
+# Using entity IDs
+hcli contract-erc20 balance-of --contract 0.0.123456 --account 0.0.789012
+
+# Using EVM addresses
+hcli contract-erc20 balance-of --contract 0x123... --account 0xabc...
+
+# Mixed formats
+hcli contract-erc20 transfer --contract my-token --to 0x123... --value 100
+```
+
+---
+
+## Common Workflows
+
+### Deploy and Query Token
+
+```bash
+# 1. Deploy ERC-20 contract
+hcli contract create --name my-token --default erc20
+
+# 2. Query token details
+hcli contract-erc20 name --contract my-token
+hcli contract-erc20 symbol --contract my-token
+hcli contract-erc20 decimals --contract my-token
+hcli contract-erc20 total-supply --contract my-token
+```
+
+### Transfer Tokens
+
+```bash
+# 1. Check balance
+hcli contract-erc20 balance-of --contract my-token --account alice
+
+# 2. Transfer tokens
+hcli contract-erc20 transfer --contract my-token --to bob --value 1000
+
+# 3. Verify transfer
+hcli contract-erc20 balance-of --contract my-token --account bob
+```
+
+### Approve and Transfer-From
+
+```bash
+# 1. Approve spender (operator approves bob)
+hcli contract-erc20 approve --contract my-token --spender bob --value 500
+
+# 2. Check allowance
+hcli contract-erc20 allowance \
+  --contract my-token \
+  --owner operator \
+  --spender bob
+
+# 3. Transfer from approved account (bob transfers from operator to alice)
+hcli contract-erc20 transfer-from \
+  --contract my-token \
+  --from operator \
+  --to alice \
+  --value 100
+```
+
+---
+
+## Core API Integration
+
+The plugin uses these Core API services:
+
+- `api.contract` - Contract execute transaction creation
+- `api.contractQuery` - Read-only contract calls (view functions)
+- `api.txExecution` - Transaction signing and execution
+- `api.identityResolution` - Resolve alias, entity ID, or EVM address
+- `api.network` - Current network information
+- `api.logger` - Logging
+
+---
+
+## See Also
+
+- [Contract Plugin](/plugins/contract) - Deploy smart contracts
+- [Account Plugin](/plugins/account) - Create accounts for contract interaction
+- [HBAR Plugin](/plugins/hbar) - Fund contracts with HBAR

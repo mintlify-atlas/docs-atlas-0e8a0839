@@ -1,0 +1,414 @@
+---
+title: Transferring HBAR
+description: Complete guide to transferring HBAR between accounts using Hiero CLI
+---
+
+This guide covers everything you need to know about transferring HBAR (Hedera's native cryptocurrency) between accounts using Hiero CLI.
+
+## Prerequisites
+
+- Hiero CLI installed (see [Installation](/installation))
+- At least one account with HBAR balance
+- Operator configured for your target network
+
+## Basic HBAR Transfer
+
+<Steps>
+  <Step title="Prepare accounts">
+    Create two accounts for this example:
+
+    ```bash
+    # Create sender account with 10 HBAR
+    hcli account create --name alice --balance 10
+
+    # Create recipient account with 1 HBAR
+    hcli account create --name bob --balance 1
+
+    # Verify accounts were created
+    hcli account list
+    ```
+  </Step>
+
+  <Step title="Perform the transfer">
+    Transfer HBAR from Alice to Bob:
+
+    ```bash
+    hcli hbar transfer \
+      --amount 2 \
+      --from alice \
+      --to bob
+    ```
+
+    **Expected output:**
+    ```
+    ✅ HBAR transfer successful!
+       From: alice (0.0.123456)
+       To: bob (0.0.789012)
+       Amount: 2.00000000 ℏ
+       Transaction ID: 0.0.123456@1700000000.123456789
+       Network: testnet
+    ```
+
+    <Tip>
+      The `--from` account must have sufficient HBAR to cover both the transfer amount and transaction fees (approximately 0.001 HBAR per transfer).
+    </Tip>
+  </Step>
+
+  <Step title="Verify the transfer">
+    Check the balances after the transfer:
+
+    ```bash
+    # Check Alice's balance (should be ~8 HBAR)
+    hcli account balance --account alice --hbar-only
+
+    # Check Bob's balance (should be ~3 HBAR)
+    hcli account balance --account bob --hbar-only
+    ```
+
+    **Expected output for Alice:**
+    ```
+    Account: alice (0.0.123456)
+    HBAR Balance: 7.99900000 ℏ
+    ```
+
+    **Expected output for Bob:**
+    ```
+    Account: bob (0.0.789012)
+    HBAR Balance: 3.00000000 ℏ
+    ```
+  </Step>
+</Steps>
+
+## Transfer Methods
+
+### Using Account Names
+
+The simplest method when you've saved accounts in the CLI:
+
+```bash
+hcli hbar transfer --amount 5 --from alice --to bob
+```
+
+### Using Account IDs
+
+When working with account IDs directly:
+
+```bash
+hcli hbar transfer \
+  --amount 5 \
+  --from 0.0.123456 \
+  --to 0.0.789012
+```
+
+<Warning>
+  When using account IDs, the sender account must be in your CLI registry or you must provide the private key.
+</Warning>
+
+### Using Account-ID:Private-Key Pair
+
+For one-time transfers without saving the sender account:
+
+```bash
+hcli hbar transfer \
+  --amount 5 \
+  --from 0.0.123456:302e020100300506032b657004220420... \
+  --to 0.0.789012
+```
+
+<Tip>
+  This is useful for automated scripts where you don't want to persist credentials in the CLI state.
+</Tip>
+
+### Using Operator as Sender
+
+Omit the `--from` flag to use your configured operator account:
+
+```bash
+# Transfer from operator to another account
+hcli hbar transfer --amount 10 --to bob
+```
+
+## Amount Formats
+
+### Display Units (HBAR)
+
+By default, amounts are in HBAR:
+
+```bash
+# Transfer 1 HBAR
+hcli hbar transfer --amount 1 --from alice --to bob
+
+# Transfer fractional HBAR
+hcli hbar transfer --amount 0.5 --from alice --to bob
+
+# Transfer large amounts
+hcli hbar transfer --amount 1000 --from alice --to bob
+```
+
+### Base Units (Tinybar)
+
+For precise control, use tinybars (1 HBAR = 100,000,000 tinybars):
+
+```bash
+# Transfer 100 tinybars (0.000001 HBAR)
+hcli hbar transfer --amount 100t --from alice --to bob
+
+# Transfer 1 HBAR in tinybars
+hcli hbar transfer --amount 100000000t --from alice --to bob
+```
+
+<Tip>
+  Use the `t` suffix to specify amounts in tinybars. This is useful for micropayments or when you need exact precision.
+</Tip>
+
+## Adding Transfer Memos
+
+Include a memo to document the purpose of the transfer:
+
+```bash
+hcli hbar transfer \
+  --amount 5 \
+  --from alice \
+  --to bob \
+  --memo "Payment for services"
+```
+
+**Expected output:**
+```
+✅ HBAR transfer successful!
+   From: alice (0.0.123456)
+   To: bob (0.0.789012)
+   Amount: 5.00000000 ℏ
+   Memo: Payment for services
+   Transaction ID: 0.0.123456@1700000000.123456789
+```
+
+## Using Different Payers
+
+Separate the sender from the transaction fee payer:
+
+```bash
+# Alice sends to Bob, but Charlie pays the transaction fee
+hcli hbar transfer \
+  --amount 5 \
+  --from alice \
+  --to bob \
+  --payer charlie
+```
+
+<Warning>
+  The payer account must have sufficient HBAR to cover transaction fees (approximately 0.001 HBAR).
+</Warning>
+
+## Cross-Network Transfers
+
+Transfer on a specific network without changing your default:
+
+```bash
+# Transfer on mainnet while default is testnet
+hcli hbar transfer \
+  --amount 1 \
+  --from alice \
+  --to bob \
+  --network mainnet
+
+# Transfer on previewnet
+hcli hbar transfer \
+  --amount 1 \
+  --from alice \
+  --to bob \
+  --network previewnet
+```
+
+## Batch Transfers
+
+Perform multiple transfers in sequence:
+
+```bash
+#!/usr/bin/env bash
+
+# Array of recipients
+RECIPIENTS=("bob" "charlie" "diana")
+AMOUNT="1"
+
+# Transfer to each recipient
+for recipient in "${RECIPIENTS[@]}"; do
+  echo "Transferring ${AMOUNT} HBAR to ${recipient}..."
+  hcli hbar transfer \
+    --amount "${AMOUNT}" \
+    --from alice \
+    --to "${recipient}"
+done
+
+echo "All transfers complete!"
+```
+
+## Real-World Example: Multi-Account Setup
+
+From the CLI's test suite, here's a complete workflow:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Configure operator
+hcli network use --global testnet
+hcli network set-operator \
+  --operator "${OPERATOR_ID}:${OPERATOR_KEY}" \
+  --network testnet
+
+# Create accounts
+echo "Creating accounts..."
+hcli account create --name alice --balance 10.0
+hcli account create --name bob --balance 1.0
+
+# List accounts
+echo "Accounts created:"
+hcli account list
+
+# Transfer HBAR
+echo "Transferring 2 HBAR from alice to bob..."
+hcli hbar transfer \
+  --amount 2 \
+  --from alice \
+  --to bob
+
+# Check final balances
+echo "Final balances:"
+echo "Alice:"
+hcli account balance --account alice --hbar-only
+
+echo "Bob:"
+hcli account balance --account bob --hbar-only
+
+echo "Transfer complete!"
+```
+
+## Using JSON Output for Scripting
+
+Capture transfer details in JSON format:
+
+```bash
+# Execute transfer and save output
+hcli hbar transfer \
+  --amount 5 \
+  --from alice \
+  --to bob \
+  --format json > transfer_result.json
+
+# Parse the result
+cat transfer_result.json
+```
+
+**JSON output:**
+```json
+{
+  "from": "0.0.123456",
+  "to": "0.0.789012",
+  "amount": "500000000",
+  "transactionId": "0.0.123456@1700000000.123456789",
+  "network": "testnet",
+  "memo": ""
+}
+```
+
+## Common Transfer Scenarios
+
+### Funding a New Account
+
+```bash
+# Create account with minimal balance
+hcli account create --name new-user --balance 0.1
+
+# Fund it from your main account
+hcli hbar transfer --amount 10 --from main-account --to new-user
+```
+
+### Consolidating Balances
+
+```bash
+# Transfer from multiple accounts to one
+hcli hbar transfer --amount 5 --from account1 --to main-account
+hcli hbar transfer --amount 3 --from account2 --to main-account
+hcli hbar transfer --amount 8 --from account3 --to main-account
+```
+
+### Testing with Small Amounts
+
+```bash
+# Use tinybars for micro-transfers during testing
+hcli hbar transfer --amount 1000t --from alice --to bob
+```
+
+## Error Handling
+
+### Insufficient Balance
+
+```bash
+# This will fail if Alice doesn't have 1000 HBAR
+hcli hbar transfer --amount 1000 --from alice --to bob
+```
+
+**Error message:**
+```
+Error: Insufficient balance. Account alice (0.0.123456) has 10.00000000 ℏ but transfer requires 1000.00000000 ℏ plus fees.
+```
+
+### Invalid Account
+
+```bash
+# This will fail if the account doesn't exist
+hcli hbar transfer --amount 5 --from alice --to 0.0.999999999
+```
+
+**Error message:**
+```
+Error: Recipient account not found: 0.0.999999999
+```
+
+## Transaction Fees
+
+HBAR transfers typically cost:
+
+- **Basic transfer**: ~0.001 HBAR
+- **Transfer with memo**: ~0.001 HBAR
+- **Using custom payer**: ~0.001 HBAR
+
+<Tip>
+  Always ensure accounts have slightly more HBAR than the transfer amount to cover transaction fees.
+</Tip>
+
+## Best Practices
+
+1. **Always verify balances before large transfers**
+   ```bash
+   hcli account balance --account alice --hbar-only
+   ```
+
+2. **Use memos for business transactions**
+   ```bash
+   hcli hbar transfer --amount 100 --from alice --to bob --memo "Invoice #12345"
+   ```
+
+3. **Test with small amounts first**
+   ```bash
+   hcli hbar transfer --amount 0.01 --from alice --to bob
+   ```
+
+4. **Use JSON output for automation**
+   ```bash
+   hcli hbar transfer --amount 5 --from alice --to bob --format json
+   ```
+
+5. **Wait for confirmation before dependent operations**
+   ```bash
+   hcli hbar transfer --amount 5 --from alice --to bob
+   sleep 2  # Wait for consensus
+   hcli account balance --account bob --hbar-only
+   ```
+
+## Next Steps
+
+- [Create and transfer tokens](/guides/managing-tokens)
+- [Deploy smart contracts](/guides/deploying-contracts)
+- [Integrate transfers in CI/CD](/guides/ci-cd-integration)

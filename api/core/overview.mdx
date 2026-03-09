@@ -1,0 +1,348 @@
+---
+title: 'Core API Overview'
+description: 'Programmatic API for building plugins and integrations with Hiero CLI'
+---
+
+## Overview
+
+The Hiero CLI Core API provides a stable, typed interface for building plugins and programmatically interacting with the Hedera network. All services are dependency-injected into command handlers, ensuring consistent behavior and testability.
+
+<Info>
+  The Core API is primarily designed for **plugin developers**. For CLI usage, see the [Commands](/commands/overview) section.
+</Info>
+
+## Core API Structure
+
+The Core API is structured around service interfaces that handle different aspects of Hedera interactions:
+
+```typescript
+interface CoreApi {
+  // Transaction Services
+  account: AccountService;
+  token: TokenService;
+  topic: TopicService;
+  contract: ContractTransactionService;
+  hbar: HbarService;
+  txExecution: TxExecutionService;
+  
+  // Query Services
+  mirror: HederaMirrornodeService;
+  contractQuery: ContractQueryService;
+  
+  // Infrastructure Services
+  state: StateService;
+  network: NetworkService;
+  config: ConfigService;
+  kms: KmsService;
+  logger: Logger;
+  
+  // Utility Services
+  alias: AliasService;
+  output: OutputService;
+  keyResolver: KeyResolverService;
+  identityResolution: IdentityResolutionService;
+  contractCompiler: ContractCompilerService;
+  contractVerifier: ContractVerifierService;
+  pluginManagement: PluginManagementService;
+}
+```
+
+## Getting Started
+
+### Installation
+
+Install the Hiero CLI package to access the Core API:
+
+```bash
+npm install @hiero-ledger/hiero-cli
+```
+
+### Importing Types
+
+```typescript
+import type {
+  CoreApi,
+  AccountService,
+  TokenService,
+  StateService,
+  // ... other types
+} from '@hiero-ledger/hiero-cli';
+```
+
+### Using in Plugin Handlers
+
+All plugin command handlers receive a `CommandHandlerArgs` object:
+
+```typescript
+import type { CommandHandler } from '@hiero-ledger/hiero-cli';
+
+interface CommandHandlerArgs {
+  args: Record<string, unknown>;  // Parsed CLI arguments
+  api: CoreApi;                    // Core API instance
+  state: StateService;             // Alias for api.state
+  config: ConfigService;           // Alias for api.config
+  logger: Logger;                  // Alias for api.logger
+}
+
+const myCommandHandler: CommandHandler = async ({ args, api }) => {
+  // Access services via api
+  const account = await api.account.createAccount({
+    balanceRaw: 100000000n,
+    publicKey: '...',
+  });
+  
+  // Execute transaction
+  const result = await api.txExecution.signAndExecute(account.transaction);
+  
+  return {
+    success: true,
+    data: {
+      accountId: result.accountId,
+      transactionId: result.transactionId,
+    },
+  };
+};
+```
+
+## Service Categories
+
+### Transaction Services
+
+Services for creating and managing blockchain transactions:
+
+<Card title="Account Service" icon="user" href="/api/core/services#account-service">
+  Create and manage Hedera accounts
+</Card>
+
+<Card title="Token Service" icon="coins" href="/api/core/services#token-service">
+  Create, transfer, and manage fungible and non-fungible tokens
+</Card>
+
+<Card title="Topic Service" icon="message" href="/api/core/services#topic-service">
+  Manage Hedera Consensus Service topics and messages
+</Card>
+
+<Card title="Contract Service" icon="file-code" href="/api/core/services#contract-service">
+  Deploy and interact with smart contracts
+</Card>
+
+<Card title="HBAR Service" icon="dollar-sign" href="/api/core/services#hbar-service">
+  Transfer HBAR between accounts
+</Card>
+
+<Card title="Transaction Execution" icon="bolt" href="/api/core/services#tx-execution-service">
+  Sign and execute transactions with automatic operator handling
+</Card>
+
+### Query Services
+
+Services for querying blockchain data:
+
+<Card title="Mirror Node Service" icon="database" href="/api/core/services#mirror-node-service">
+  Query account, token, topic, and transaction data from Hedera Mirror Node
+</Card>
+
+<Card title="Contract Query Service" icon="search" href="/api/core/services#contract-query-service">
+  Call contract view functions and query contract state
+</Card>
+
+### Infrastructure Services
+
+Core infrastructure for state, configuration, and security:
+
+<Card title="State Service" icon="hard-drive" href="/api/core/services#state-service">
+  Namespaced persistent storage with Zustand
+</Card>
+
+<Card title="Network Service" icon="network-wired" href="/api/core/services#network-service">
+  Manage network selection and per-network operators
+</Card>
+
+<Card title="Config Service" icon="gear" href="/api/core/services#config-service">
+  Access and modify CLI configuration options
+</Card>
+
+<Card title="KMS Service" icon="key" href="/api/core/services#kms-service">
+  Secure key management with local and encrypted storage
+</Card>
+
+<Card title="Logger" icon="terminal" href="/api/core/services#logger-service">
+  Structured logging with configurable levels
+</Card>
+
+## Type System
+
+The Core API is fully typed using TypeScript. Key type categories:
+
+### Entity Types
+
+```typescript
+import type {
+  Account,
+  Token,
+  Topic,
+  Credentials,
+  Script,
+} from '@hiero-ledger/hiero-cli';
+```
+
+### Network Types
+
+```typescript
+import {
+  SupportedNetwork,
+  NetworkChainId,
+  NetworkChainMap,
+} from '@hiero-ledger/hiero-cli';
+
+// Usage
+const network = SupportedNetwork.TESTNET;
+const chainId = NetworkChainMap[network]; // 296
+```
+
+### Key Types
+
+```typescript
+import {
+  KeyAlgorithm,
+} from '@hiero-ledger/hiero-cli';
+
+// ECDSA or ED25519
+const algorithm: KeyAlgorithm = 'ECDSA';
+```
+
+See [Core Types](/api/core/types) for complete type reference.
+
+## Validation Schemas
+
+The Core API includes Zod schemas for input validation:
+
+```typescript
+import {
+  EntityIdSchema,
+  AccountReferenceSchema,
+  KeySchema,
+  TinybarSchema,
+} from '@hiero-ledger/hiero-cli';
+
+// Validate entity ID
+const accountId = EntityIdSchema.parse('0.0.123456');
+
+// Validate HBAR amount
+const amount = TinybarSchema.parse('100000000');
+```
+
+See [Core Schemas](/api/core/schemas) for complete schema reference.
+
+## Error Handling
+
+The Core API uses typed errors for consistent error handling:
+
+```typescript
+import {
+  ValidationError,
+  NetworkError,
+  TransactionError,
+  StateError,
+} from '@hiero-ledger/hiero-cli';
+
+try {
+  const result = await api.account.createAccount(params);
+} catch (error) {
+  if (error instanceof ValidationError) {
+    // Handle validation error
+  } else if (error instanceof TransactionError) {
+    // Handle transaction error
+  } else {
+    // Handle unknown error
+  }
+}
+```
+
+## Best Practices
+
+### 1. Always Use Service Interfaces
+
+```typescript
+// Good: Use service interface
+const balance = await api.mirror.getAccountHBarBalance(accountId);
+
+// Bad: Direct SDK calls bypass operator and network management
+const client = Client.forTestnet();
+```
+
+### 2. Leverage State Service for Persistence
+
+```typescript
+// Store plugin data in namespaced state
+api.state.set('my-plugin', 'user-config', {
+  theme: 'dark',
+  notifications: true,
+});
+
+// Retrieve later
+const config = api.state.get('my-plugin', 'user-config');
+```
+
+### 3. Use Key References, Not Raw Keys
+
+```typescript
+// Good: Use key reference
+const keyPair = api.kms.createLocalPrivateKey('ECDSA', ['my-app']);
+const result = await api.txExecution.signAndExecuteWith(
+  transaction,
+  { keyRefId: keyPair.keyRefId }
+);
+
+// Bad: Never store or pass raw private keys
+const privateKey = 'abc123...'; // Never do this!
+```
+
+### 4. Log Appropriately
+
+```typescript
+api.logger.debug('Starting account creation');
+api.logger.info('Account created successfully');
+api.logger.warn('Approaching rate limit');
+api.logger.error('Failed to create account');
+```
+
+### 5. Validate Input with Schemas
+
+```typescript
+import { EntityReferenceSchema } from '@hiero-ledger/hiero-cli';
+import { z } from 'zod';
+
+const ArgsSchema = z.object({
+  account: EntityReferenceSchema,
+  amount: TinybarSchema,
+});
+
+const parsed = ArgsSchema.parse(args);
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Service Reference" icon="book" href="/api/core/services">
+    Detailed documentation for all Core API services
+  </Card>
+  
+  <Card title="Type Reference" icon="code" href="/api/core/types">
+    Complete TypeScript type definitions
+  </Card>
+  
+  <Card title="Schema Reference" icon="shield-check" href="/api/core/schemas">
+    Zod validation schemas for input and output
+  </Card>
+  
+  <Card title="Plugin Development" icon="puzzle-piece" href="/development/plugin-development">
+    Learn how to build plugins using the Core API
+  </Card>
+</CardGroup>
+
+## Related Documentation
+
+- [Plugin Development Guide](/development/plugin-development)
+- [Architecture Overview](/concepts/plugin-architecture)
+- [Contributing Guide](/development/contributing)

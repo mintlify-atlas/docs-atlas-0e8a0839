@@ -1,80 +1,363 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quick Start
+description: Get from zero to your first HBAR transfer in under 5 minutes
 ---
 
-## Get started in three steps
-
-Get your documentation site running locally and make your first customization.
-
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+This guide will walk you through creating your first account and transferring HBAR using Hiero CLI.
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  **Before you start**: Make sure you have installed Hiero CLI and have a Hedera account with at least 1 HBAR. See the [Installation guide](/installation) if you haven't done this yet.
 </Note>
+
+## Step 1: Configure Your Operator
+
+The operator is the account that signs and pays for transactions. Let's set it up:
+
+<Steps>
+  <Step title="Set Your Operator Credentials">
+    Use your Hedera account ID and private key to configure the operator:
+
+    ```bash
+    hcli network set-operator --operator 0.0.123456:302e020100300506032b657004220420... --network testnet
+    ```
+
+    <Tip>
+      Replace `0.0.123456` with your actual account ID and the key string with your actual private key (DER encoded).
+    </Tip>
+
+    The format is: `account-id:private-key`
+  </Step>
+
+  <Step title="Verify Your Operator">
+    Check that your operator is configured correctly:
+
+    ```bash
+    hcli network get-operator --network testnet
+    ```
+
+    You should see your account ID and key reference displayed.
+  </Step>
+
+  <Step title="Check Your Balance">
+    Verify your account has HBAR:
+
+    ```bash
+    hcli account balance --account 0.0.123456
+    ```
+
+    You should see your account balance. Make sure you have at least 1 HBAR.
+  </Step>
+</Steps>
+
+<Warning>
+  Your private key is stored securely by default. For production use, we recommend using encrypted storage:
+  
+  ```bash
+  hcli network set-operator --operator 0.0.123456:302e... --network mainnet --key-manager local_encrypted
+  ```
+</Warning>
+
+## Step 2: Create Your First Account
+
+Now let's create a new Hedera account using the CLI:
+
+<CodeGroup>
+```bash Basic Create
+hcli account create --balance 10 --name myaccount
+```
+
+```bash With Auto-Associations
+hcli account create --balance 10 --name myaccount --auto-associations 10
+```
+
+```bash Custom Key Type
+hcli account create --balance 10 --name myaccount --key-type ed25519
+```
+</CodeGroup>
+
+<Note>
+  - `--balance` specifies the initial HBAR balance (in HBAR, not tinybars)
+  - `--name` gives your account a friendly alias for easy reference
+  - `--auto-associations` allows the account to automatically receive tokens (optional)
+  - `--key-type` chooses the key algorithm: `ecdsa` (default) or `ed25519`
+</Note>
+
+You should see output similar to:
+
+```
+✅ Account created successfully
+
+Account ID:    0.0.234567
+Name:          myaccount
+Network:       testnet
+Public Key:    302a300506032b6570032100...
+EVM Address:   0x1234567890abcdef...
+Transaction:   0.0.123456@1234567890.123456789
+```
+
+## Step 3: Transfer HBAR
+
+Now transfer some HBAR to your newly created account:
+
+<CodeGroup>
+```bash Using Account Name
+hcli hbar transfer --to myaccount --amount 5
+```
+
+```bash Using Account ID
+hcli hbar transfer --to 0.0.234567 --amount 5
+```
+
+```bash With Memo
+hcli hbar transfer --to myaccount --amount 5 --memo "First transfer!"
+```
+
+```bash Specify From Account
+hcli hbar transfer --from myaccount --to 0.0.999999 --amount 2
+```
+</CodeGroup>
+
+<Note>
+  - If `--from` is not specified, the operator account is used as the sender
+  - Amount is always in HBAR (not tinybars)
+  - Transaction fees are automatically deducted from the sender
+</Note>
+
+Successful output:
+
+```
+✅ Transfer successful
+
+From:          0.0.123456
+To:            0.0.234567
+Amount:        5 HBAR (500000000 tinybars)
+Transaction:   0.0.123456@1234567890.123456789
+Status:        SUCCESS
+```
+
+## Step 4: Verify the Transfer
+
+Check the balance of your new account to confirm the transfer:
+
+```bash
+hcli account balance --account myaccount
+```
+
+You should see:
+
+```
+Account Balance
+
+Account ID:    0.0.234567
+Account Name:  myaccount
+HBAR Balance:  15.0 HBAR
+```
+
+<Tip>
+  The balance shows 15 HBAR because you created the account with 10 HBAR and transferred 5 HBAR to it.
+</Tip>
+
+## Interactive Mode vs Script Mode
+
+Hiero CLI supports two modes of operation:
+
+<Tabs>
+  <Tab title="Interactive Mode">
+    When running commands interactively, the CLI will:
+    
+    - Prompt for confirmation before executing transactions
+    - Launch an initialization wizard if operator is not configured
+    - Provide helpful hints and error messages
+    - Display formatted, human-readable output
+
+    **Example:**
+    ```bash
+    hcli account create --balance 10
+    # CLI will prompt for account name and other details
+    ```
+  </Tab>
+
+  <Tab title="Script Mode">
+    For automation and CI/CD, use script mode:
+    
+    - Skip confirmations with `--confirm` flag
+    - Use `--format json` for machine-readable output
+    - All required parameters must be provided
+    - Errors throw immediately without prompts
+
+    **Example:**
+    ```bash
+    hcli account create --balance 10 --name myaccount --confirm --format json
+    ```
+
+    **JSON Output:**
+    ```json
+    {
+      "accountId": "0.0.234567",
+      "name": "myaccount",
+      "network": "testnet",
+      "transactionId": "0.0.123456@1234567890.123456789",
+      "publicKey": "302a300506032b6570032100...",
+      "evmAddress": "0x1234567890abcdef..."
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Working with Multiple Accounts
+
+You can manage multiple accounts and switch between them easily:
+
+<Steps>
+  <Step title="List All Your Accounts">
+    ```bash
+    hcli account list
+    ```
+
+    This shows all accounts you've created or imported.
+  </Step>
+
+  <Step title="View Account Details">
+    ```bash
+    hcli account view --account myaccount
+    ```
+
+    See detailed information about a specific account.
+  </Step>
+
+  <Step title="Import an Existing Account">
+    ```bash
+    hcli account import --id 0.0.999999 --key 302e020100300506032b657004220420... --name imported-account
+    ```
+
+    Add existing accounts to the CLI for easy reference.
+  </Step>
+</Steps>
+
+## Global Flags
+
+These flags work with any command:
+
+<CodeGroup>
+```bash Network Override
+# Execute a command on mainnet while default is testnet
+hcli account balance --account 0.0.123456 --network mainnet
+```
+
+```bash Payer Override
+# Use a different account to pay transaction fees
+hcli hbar transfer --to 0.0.999999 --amount 5 --payer myaccount
+```
+
+```bash JSON Output
+# Get machine-readable output for scripting
+hcli account balance --account myaccount --format json
+```
+
+```bash Skip Confirmations
+# Bypass interactive prompts for automation
+hcli account create --balance 10 --name auto-account --confirm
+```
+</CodeGroup>
+
+## Common Use Cases
+
+<AccordionGroup>
+  <Accordion title="Creating Multiple Test Accounts">
+    ```bash
+    # Create 3 accounts for testing
+    hcli account create --balance 10 --name alice
+    hcli account create --balance 10 --name bob
+    hcli account create --balance 10 --name charlie
+
+    # Transfer between them
+    hcli hbar transfer --from alice --to bob --amount 2
+    ```
+  </Accordion>
+
+  <Accordion title="Checking Balances in Bulk">
+    ```bash
+    # Check multiple account balances
+    hcli account balance --account alice
+    hcli account balance --account bob
+    hcli account balance --account charlie
+
+    # Or view all accounts at once
+    hcli account list
+    ```
+  </Accordion>
+
+  <Accordion title="Using Different Networks">
+    ```bash
+    # Set up operators for different networks
+    hcli network set-operator --operator 0.0.123:302e... --network testnet
+    hcli network set-operator --operator 0.0.456:302e... --network mainnet
+
+    # Switch between networks
+    hcli network use --global testnet
+    hcli network use --global mainnet
+
+    # Or use network override flag
+    hcli account balance --account 0.0.123 --network testnet
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Insufficient balance errors">
+    Make sure your operator account has enough HBAR:
+    
+    ```bash
+    hcli account balance --account 0.0.123456
+    ```
+
+    For testnet, get free HBAR from the [Hedera Testnet Faucet](https://portal.hedera.com/faucet).
+  </Accordion>
+
+  <Accordion title="Transaction failed errors">
+    Common causes:
+    
+    - **Insufficient balance**: Ensure you have enough HBAR for the amount + fees
+    - **Invalid account ID**: Double-check the account ID format (0.0.xxxxx)
+    - **Network mismatch**: Verify you're on the correct network
+    - **Invalid private key**: Ensure your key is correctly formatted (DER encoded)
+
+    Use `--format json` to see detailed error information.
+  </Accordion>
+
+  <Accordion title="Operator not configured">
+    If you see "Operator not configured" errors:
+    
+    ```bash
+    # Set operator for current network
+    hcli network set-operator --operator 0.0.123456:302e... --network testnet
+
+    # Verify it's set
+    hcli network get-operator --network testnet
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+Congratulations! You've successfully created an account and transferred HBAR. Here's what to explore next:
+
+<CardGroup cols={2}>
+  <Card title="Configuration" icon="gear" href="/configuration">
+    Learn about network configuration, key management, and security settings
+  </Card>
+  
+  <Card title="Account Management" icon="user" href="/plugins/account">
+    Explore all account commands and advanced features
+  </Card>
+  
+  <Card title="Token Operations" icon="coins" href="/plugins/token">
+    Create and manage fungible and non-fungible tokens
+  </Card>
+  
+  <Card title="Smart Contracts" icon="file-contract" href="/plugins/contract">
+    Deploy and interact with Solidity smart contracts
+  </Card>
+</CardGroup>

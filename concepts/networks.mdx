@@ -1,0 +1,274 @@
+---
+title: Networks
+description: Understanding network configuration, switching, and management in Hiero CLI
+---
+
+## Overview
+
+Hiero CLI supports multiple Hedera networks, allowing you to seamlessly switch between development, testing, and production environments. Each network has its own configuration, operator credentials, and mirror node endpoints.
+
+## Supported Networks
+
+Hiero CLI supports four networks out of the box:
+
+### Mainnet
+
+The production Hedera network for live applications.
+
+- **RPC URL**: `https://mainnet.hashio.io/api`
+- **Mirror Node**: `https://mainnet.mirrornode.hedera.com/api/v1`
+- **Chain ID**: `0x127` (295)
+- **Explorer**: [HashScan Mainnet](https://hashscan.io/mainnet)
+
+<Warning>
+Mainnet transactions use real HBAR and have real-world consequences. Always test thoroughly on testnet before deploying to mainnet.
+</Warning>
+
+### Testnet
+
+**Default network** for development and testing.
+
+- **RPC URL**: `https://testnet.hashio.io/api`
+- **Mirror Node**: `https://testnet.mirrornode.hedera.com/api/v1`
+- **Chain ID**: `0x128` (296)
+- **Explorer**: [HashScan Testnet](https://hashscan.io/testnet)
+
+<Info>
+Testnet is the default network when you first install Hiero CLI. You can obtain free testnet HBAR from the [Hedera Portal](https://portal.hedera.com/).
+</Info>
+
+### Previewnet
+
+A testing environment for upcoming features and network upgrades.
+
+- **RPC URL**: `https://previewnet.hashio.io/api`
+- **Mirror Node**: `https://previewnet.mirrornode.hedera.com/api/v1`
+- **Chain ID**: `0x129` (297)
+- **Explorer**: [HashScan Previewnet](https://hashscan.io/previewnet)
+
+### Localnet
+
+A local Hedera network running on your machine for development.
+
+- **RPC URL**: `http://localhost:7546`
+- **Mirror Node**: `http://localhost:5551/api/v1`
+- **Node Address**: `127.0.0.1:50211`
+- **Node Account**: `0.0.3`
+- **Mirror GRPC**: `127.0.0.1:5600`
+
+<Note>
+Localnet requires running a local Hedera network. See the [Hedera documentation](https://docs.hedera.com/hedera/tutorials/more-tutorials/how-to-set-up-a-hedera-local-node) for setup instructions.
+</Note>
+
+## Network Configuration
+
+Network configurations are defined in `src/core/services/network/network.config.ts`:
+
+```typescript
+export const DEFAULT_NETWORKS: Record<string, DefaultNetworkConfig> = {
+  localnet: {
+    rpcUrl: 'http://localhost:7546',
+    mirrorNodeUrl: 'http://localhost:5551/api/v1',
+  },
+  testnet: {
+    rpcUrl: 'https://testnet.hashio.io/api',
+    mirrorNodeUrl: 'https://testnet.mirrornode.hedera.com/api/v1',
+  },
+  previewnet: {
+    rpcUrl: 'https://previewnet.hashio.io/api',
+    mirrorNodeUrl: 'https://previewnet.mirrornode.hedera.com/api/v1',
+  },
+  mainnet: {
+    rpcUrl: 'https://mainnet.hashio.io/api',
+    mirrorNodeUrl: 'https://mainnet.mirrornode.hedera.com/api/v1',
+  },
+};
+```
+
+Each network configuration includes:
+
+- **RPC URL**: JSON-RPC endpoint for executing transactions
+- **Mirror Node URL**: REST API endpoint for querying network data
+- **Chain ID**: Ethereum-compatible chain identifier
+- **Explorer URL**: HashScan block explorer link
+
+## Switching Networks
+
+### Persistent Network Switch
+
+Change the default network across all CLI sessions:
+
+```bash
+# Switch to mainnet
+hcli network use --global mainnet
+
+# Switch to previewnet
+hcli network use --global previewnet
+
+# Switch to localnet
+hcli network use --global localnet
+
+# Using short form
+hcli network use -g testnet
+```
+
+The network setting is stored in `~/.hiero-cli/state/network-config-storage.json` and persists across CLI invocations.
+
+### Temporary Network Override
+
+Execute a single command on a different network without changing the default:
+
+```bash
+# Transfer HBAR on mainnet while default network is testnet
+hcli hbar transfer --amount 1 --to 0.0.789012 --network mainnet
+
+# Check account balance on previewnet
+hcli account balance --account 0.0.123456 --network previewnet
+
+# Using short form
+hcli token create-ft --tokenName "MyToken" --symbol "MT" -N mainnet
+```
+
+<Info>
+The `--network` / `-N` flag is a global flag available on all commands.
+</Info>
+
+## Network Operators
+
+Each network requires an **operator account** to sign and pay for transactions. You must configure an operator for each network you want to use.
+
+### Setting an Operator
+
+```bash
+# Set operator for testnet using account-id:private-key pair
+hcli network set-operator --operator 0.0.123456:302e020100300506032b657004220420... --network testnet
+
+# Set operator for mainnet using an imported account alias
+hcli network set-operator --operator my-mainnet-account --network mainnet
+
+# Set operator for localnet (default localnet account)
+hcli network set-operator --operator 0.0.2:302e020100300506032b65700123456789... --network localnet
+```
+
+### Operator Requirements
+
+<Warning>
+Ensure your operator account has at least **1 HBAR** for transaction fees before using the CLI.
+</Warning>
+
+The operator account is used to:
+
+- Sign transactions
+- Pay transaction fees (unless a different payer is specified)
+- Authenticate with the network
+
+### Checking Current Operator
+
+```bash
+# View current network and operator
+hcli network use
+```
+
+## Network State Storage
+
+Network configuration is stored in the state directory at `~/.hiero-cli/state/network-config-storage.json`:
+
+```json
+{
+  "current": "testnet",
+  "testnetOperator": {
+    "accountId": "0.0.123456",
+    "keyRefId": "kms-ref-abc123"
+  },
+  "mainnetOperator": {
+    "accountId": "0.0.789012",
+    "keyRefId": "kms-ref-def456"
+  }
+}
+```
+
+Each network operator reference includes:
+
+- `accountId`: The Hedera account ID
+- `keyRefId`: Reference to the private key in the key management system
+
+## Network Service Interface
+
+Plugins can interact with the network service programmatically:
+
+```typescript
+// Get current network
+const network = api.network.getCurrentNetwork();
+// Returns: 'testnet' | 'mainnet' | 'previewnet' | 'localnet'
+
+// Get available networks
+const networks = api.network.getAvailableNetworks();
+// Returns: ['testnet', 'mainnet', 'previewnet', 'localnet']
+
+// Get network configuration
+const config = api.network.getNetworkConfig('mainnet');
+// Returns: { name, rpcUrl, mirrorNodeUrl, chainId, explorerUrl, isTestnet }
+
+// Check if network is available
+const isAvailable = api.network.isNetworkAvailable('testnet');
+
+// Get current operator
+const operator = api.network.getCurrentOperatorOrThrow();
+// Returns: { accountId: string, keyRefId: string }
+```
+
+See `src/core/services/network/network-service.interface.ts` for the complete interface.
+
+## Connecting to Localnet
+
+To use localnet, you need to run a local Hedera network:
+
+1. Follow the [Hedera local node setup guide](https://docs.hedera.com/hedera/tutorials/more-tutorials/how-to-set-up-a-hedera-local-node)
+
+2. Configure the operator with the default localnet account:
+
+```bash
+hcli network set-operator --operator 0.0.2:302e020100300506032b65700123456789132178e72057a1d7528025956fe39b0b847f200ab59b2fdd367017f3087137 --network localnet
+```
+
+3. Switch to localnet:
+
+```bash
+hcli network use --global localnet
+```
+
+The localnet configuration is defined in `network.config.ts`:
+
+```typescript
+export const DEFAULT_LOCALNET_NODE: DefaultLocalnetNode = {
+  localNodeAddress: '127.0.0.1:50211',
+  localNodeAccountId: '0.0.3',
+  localNodeMirrorAddressGRPC: '127.0.0.1:5600',
+};
+```
+
+## Network Health Checking
+
+The network plugin provides commands to check network health:
+
+```bash
+# Check if current network is accessible
+hcli network health
+
+# Check specific network health
+hcli network health --network mainnet
+```
+
+## Next Steps
+
+<Card title="Operators and Payers" icon="user" href="/concepts/operators-and-payers">
+  Learn how to configure operators and payers for transactions
+</Card>
+
+<Card title="State Management" icon="database" href="/concepts/state-management">
+  Understand how network configuration is persisted
+</Card>
+
+<Card title="Key Management" icon="key" href="/concepts/key-management">
+  Learn about key storage and encryption options
+</Card>

@@ -1,0 +1,505 @@
+---
+title: 'Core Types'
+description: 'TypeScript type definitions for the Hiero CLI Core API'
+---
+
+## Overview
+
+The Hiero CLI Core API is fully typed using TypeScript. This page documents all core type definitions, interfaces, and enums available for plugin development.
+
+## Importing Types
+
+```typescript
+import type {
+  Account,
+  Token,
+  Topic,
+  Credentials,
+  SupportedNetwork,
+  // ... other types
+} from '@hiero-ledger/hiero-cli';
+
+import {
+  NetworkChainId,
+  KeyAlgorithm,
+  OptionType,
+  // ... enums and constants
+} from '@hiero-ledger/hiero-cli';
+```
+
+<Info>
+  Use `import type` for type-only imports to avoid runtime overhead.
+</Info>
+
+## Entity Types
+
+### Account
+
+Represents a Hedera account with associated metadata.
+
+```typescript
+interface Account {
+  name: string;              // Local name/alias
+  accountId: string;         // Hedera account ID (0.0.xxx)
+  type: KeyAlgorithm;        // Key algorithm (ECDSA or ED25519)
+  publicKey: string;         // Public key hex
+  evmAddress: string;        // EVM-compatible address
+  privateKey: string;        // Private key hex (encrypted in storage)
+  network: 'mainnet' | 'testnet' | 'previewnet';  // Associated network
+}
+```
+
+### Token
+
+Represents a Hedera Token Service (HTS) token.
+
+```typescript
+interface Token {
+  tokenId: string;           // Token ID (0.0.xxx)
+  name: string;              // Token name
+  symbol: string;            // Token symbol
+  decimals: number;          // Decimal places
+  totalSupply: number;       // Total supply
+  treasury: string;          // Treasury account ID
+  adminKey: string;          // Admin key
+  supplyKey: string;         // Supply key
+  freezeKey?: string;        // Optional freeze key
+  wipeKey?: string;          // Optional wipe key
+  kycKey?: string;           // Optional KYC key
+  pauseKey?: string;         // Optional pause key
+  feeScheduleKey?: string;   // Optional fee schedule key
+  customFees: CustomFee[];   // Custom fee configuration
+  network: 'mainnet' | 'testnet' | 'previewnet';
+}
+```
+
+### Topic
+
+Represents a Hedera Consensus Service (HCS) topic.
+
+```typescript
+interface Topic {
+  topicId: string;           // Topic ID (0.0.xxx)
+  name: string;              // Local name/alias
+  memo: string;              // Topic memo
+  adminKey: string;          // Admin key
+  submitKey: string;         // Submit key
+  autoRenewAccount: string;  // Auto-renewal account
+  autoRenewPeriod: number;   // Auto-renewal period in seconds
+  expirationTime: string;    // Expiration timestamp
+  network: 'mainnet' | 'testnet' | 'previewnet';
+}
+```
+
+### Script
+
+Represents a stored script.
+
+```typescript
+interface Script {
+  name: string;              // Script name
+  content: string;           // Script content
+  language: string;          // Programming language
+  version: string;           // Script version
+  description?: string;      // Optional description
+  tags: string[];            // Tags for categorization
+  createdAt: string;         // Creation timestamp (ISO 8601)
+  updatedAt: string;         // Last update timestamp (ISO 8601)
+}
+```
+
+### Credentials
+
+Represents stored operator credentials.
+
+```typescript
+interface Credentials {
+  accountId: string;         // Account ID
+  privateKey: string;        // Private key (encrypted)
+  network: string;           // Network name
+  isDefault: boolean;        // Whether this is the default credential
+  createdAt: string;         // Creation timestamp (ISO 8601)
+}
+```
+
+## Network Types
+
+### SupportedNetwork
+
+Enum of supported Hedera networks.
+
+```typescript
+enum SupportedNetwork {
+  MAINNET = 'mainnet',
+  TESTNET = 'testnet',
+  PREVIEWNET = 'previewnet',
+  LOCALNET = 'localnet',
+}
+```
+
+**Usage:**
+
+```typescript
+import { SupportedNetwork } from '@hiero-ledger/hiero-cli';
+
+const network = SupportedNetwork.TESTNET;
+api.network.switchNetwork(network);
+```
+
+### NetworkChainId
+
+Enum of Hedera network chain IDs.
+
+```typescript
+enum NetworkChainId {
+  MAINNET = 295,
+  TESTNET = 296,
+  PREVIEWNET = 297,
+  LOCALNET = 298,
+}
+```
+
+### NetworkChainMap
+
+Mapping from network name to chain ID.
+
+```typescript
+const NetworkChainMap: Record<SupportedNetwork, NetworkChainId> = {
+  [SupportedNetwork.MAINNET]: NetworkChainId.MAINNET,
+  [SupportedNetwork.TESTNET]: NetworkChainId.TESTNET,
+  [SupportedNetwork.PREVIEWNET]: NetworkChainId.PREVIEWNET,
+  [SupportedNetwork.LOCALNET]: NetworkChainId.LOCALNET,
+};
+```
+
+**Usage:**
+
+```typescript
+import { SupportedNetwork, NetworkChainMap } from '@hiero-ledger/hiero-cli';
+
+const network = SupportedNetwork.TESTNET;
+const chainId = NetworkChainMap[network];  // 296
+```
+
+## Key Types
+
+### KeyAlgorithm
+
+Supported cryptographic key algorithms.
+
+```typescript
+enum KeyAlgorithm {
+  ECDSA = 'ECDSA',      // ECDSA (secp256k1) - Ethereum compatible
+  ED25519 = 'ED25519',  // ED25519 - Native Hedera
+}
+```
+
+**Usage:**
+
+```typescript
+import { KeyAlgorithm } from '@hiero-ledger/hiero-cli';
+
+const keyPair = api.kms.createLocalPrivateKey(KeyAlgorithm.ECDSA, ['my-key']);
+```
+
+## Supply Types
+
+### SupplyType
+
+Token supply type (finite or infinite).
+
+```typescript
+enum SupplyType {
+  FINITE = 'FINITE',      // Fixed maximum supply
+  INFINITE = 'INFINITE',  // Unlimited supply
+}
+```
+
+**Usage:**
+
+```typescript
+import { SupplyType } from '@hiero-ledger/hiero-cli';
+
+const tokenTx = api.token.createTokenTransaction({
+  // ... other params
+  supplyType: SupplyType.FINITE,
+  maxSupplyRaw: 1000000n,
+});
+```
+
+## Option Types
+
+### OptionType
+
+Command option types for plugin manifests.
+
+```typescript
+enum OptionType {
+  STRING = 'string',
+  NUMBER = 'number',
+  BOOLEAN = 'boolean',
+  ARRAY = 'array',
+  REPEATABLE = 'repeatable',
+}
+```
+
+**Usage:**
+
+```typescript
+import type { CommandOption } from '@hiero-ledger/hiero-cli';
+import { OptionType } from '@hiero-ledger/hiero-cli';
+
+const option: CommandOption = {
+  name: 'amount',
+  type: OptionType.NUMBER,
+  required: true,
+  description: 'Amount to transfer',
+};
+```
+
+## Reference Types
+
+### EntityReferenceType
+
+Types of entity references (ID, alias, or EVM address).
+
+```typescript
+enum EntityReferenceType {
+  ALIAS = 'alias',
+  ENTITY_ID = 'entity_id',
+  EVM_ADDRESS = 'evm_address',
+}
+```
+
+**Usage:**
+
+```typescript
+import { EntityReferenceType } from '@hiero-ledger/hiero-cli';
+
+// When parsing contract references
+if (reference.type === EntityReferenceType.EVM_ADDRESS) {
+  // Handle EVM address
+} else if (reference.type === EntityReferenceType.ENTITY_ID) {
+  // Handle entity ID
+}
+```
+
+## Plugin Types
+
+### PluginManifest
+
+Defines a plugin's metadata and commands.
+
+```typescript
+interface PluginManifest {
+  name: string;                    // Plugin identifier
+  version: string;                 // Semantic version
+  displayName: string;             // Human-readable name
+  description: string;             // Plugin description
+  commands: CommandSpec[];         // Command definitions
+  skipWizardInitialization?: boolean;  // Skip setup wizard
+}
+```
+
+### CommandSpec
+
+Defines a single command within a plugin.
+
+```typescript
+interface CommandSpec {
+  name: string;                    // Command name
+  summary: string;                 // Short summary
+  description: string;             // Detailed description
+  options: CommandOption[];        // Command options
+  handler: CommandHandler;         // Handler function
+  output: CommandOutputSpec;       // Output specification
+  requireConfirmation?: string;    // Confirmation message template
+}
+```
+
+### CommandOption
+
+Defines a command-line option.
+
+```typescript
+interface CommandOption {
+  name: string;                    // Option name
+  short?: string;                  // Short flag (single character)
+  type: OptionType;                // Option type
+  required: boolean;               // Whether required
+  description: string;             // Option description
+  default?: unknown;               // Default value
+}
+```
+
+### CommandHandler
+
+Function signature for command handlers.
+
+```typescript
+type CommandHandler = (
+  args: CommandHandlerArgs
+) => Promise<CommandResult>;
+
+interface CommandHandlerArgs {
+  args: Record<string, unknown>;   // Parsed CLI arguments
+  api: CoreApi;                    // Core API instance
+  state: StateService;             // State service (alias for api.state)
+  config: ConfigService;           // Config service (alias for api.config)
+  logger: Logger;                  // Logger (alias for api.logger)
+}
+
+interface CommandResult {
+  success: boolean;                // Whether command succeeded
+  data?: unknown;                  // Result data (matched against output schema)
+  error?: string;                  // Error message if failed
+}
+```
+
+### CommandOutputSpec
+
+Defines output schema and template.
+
+```typescript
+interface CommandOutputSpec {
+  schema: ZodSchema;               // Zod schema for validation
+  humanTemplate: string;           // Handlebars template for human output
+}
+```
+
+## Compiler Types
+
+### SolcCompiler
+
+Solidity compiler interface.
+
+```typescript
+interface SolcCompiler {
+  compile(input: string, options?: CompileOptions): string;
+  version(): string;
+}
+```
+
+## Type Guards
+
+Use TypeScript type guards to narrow types safely:
+
+```typescript
+import { SupportedNetwork } from '@hiero-ledger/hiero-cli';
+
+function isSupportedNetwork(value: string): value is SupportedNetwork {
+  return Object.values(SupportedNetwork).includes(value as SupportedNetwork);
+}
+
+const network = 'testnet';
+if (isSupportedNetwork(network)) {
+  api.network.switchNetwork(network);  // Type-safe!
+}
+```
+
+## Generic Types
+
+### Working with Generic State
+
+```typescript
+interface UserConfig {
+  theme: 'light' | 'dark';
+  notifications: boolean;
+}
+
+// Type-safe state access
+const config = api.state.get<UserConfig>('my-plugin', 'config');
+if (config) {
+  console.log(config.theme);  // Type-safe access
+}
+
+// Type-safe state setting
+api.state.set<UserConfig>('my-plugin', 'config', {
+  theme: 'dark',
+  notifications: true,
+});
+```
+
+## Utility Types
+
+Common TypeScript utility types used in the Core API:
+
+```typescript
+// Partial - Make all properties optional
+type PartialAccount = Partial<Account>;
+
+// Pick - Select specific properties
+type AccountIdentity = Pick<Account, 'accountId' | 'publicKey'>;
+
+// Omit - Exclude specific properties
+type AccountWithoutPrivateKey = Omit<Account, 'privateKey'>;
+
+// Required - Make all properties required
+type RequiredConfig = Required<UserConfig>;
+
+// Record - Key-value mapping
+type NetworkOperators = Record<SupportedNetwork, string>;
+```
+
+## Type Inference
+
+Let TypeScript infer types when possible:
+
+```typescript
+// Good: Type is inferred
+const result = await api.account.createAccount({
+  balanceRaw: 100000000n,
+  publicKey: 'abc...',
+});  // result is AccountCreateResult
+
+// Explicit typing when needed
+const balance: bigint = await api.mirror.getAccountHBarBalance('0.0.123');
+```
+
+## Best Practices
+
+1. **Use strict TypeScript configuration**
+   ```json
+   {
+     "compilerOptions": {
+       "strict": true,
+       "noImplicitAny": true,
+       "strictNullChecks": true
+     }
+   }
+   ```
+
+2. **Leverage type inference**
+   - Let TypeScript infer types when possible
+   - Add explicit types for public APIs
+
+3. **Use discriminated unions**
+   ```typescript
+   type Result = 
+     | { success: true; data: string }
+     | { success: false; error: string };
+   ```
+
+4. **Avoid `any` type**
+   - Use `unknown` for truly unknown types
+   - Use generics for flexible types
+
+5. **Document complex types**
+   ```typescript
+   /**
+    * Represents a token transfer with automatic approval.
+    * @property tokenId - The token to transfer
+    * @property amount - Amount in base units
+    */
+   interface AutoApprovalTransfer {
+     tokenId: string;
+     amount: bigint;
+   }
+   ```
+
+## Related Documentation
+
+- [Core API Overview](/api/core/overview)
+- [Core Services](/api/core/services)
+- [Core Schemas](/api/core/schemas)
+- [Plugin Development](/development/plugin-development)

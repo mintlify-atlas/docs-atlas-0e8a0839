@@ -1,0 +1,301 @@
+---
+title: Operators and Payers
+description: Understanding operators, payers, and transaction signing in Hiero CLI
+---
+
+## Overview
+
+In Hiero CLI, **operators** and **payers** are accounts used to sign and pay for transactions on the Hedera network. Understanding the difference between these roles is essential for managing transaction costs and authentication.
+
+## What is an Operator?
+
+An **operator** is the default account used by the CLI to:
+
+1. **Sign transactions** - Authenticate operations with the network
+2. **Pay transaction fees** - Cover the cost of network operations
+3. **Execute commands** - Perform actions on behalf of the user
+
+Each network (mainnet, testnet, previewnet, localnet) has its own operator configuration.
+
+### Operator Requirements
+
+<Warning>
+Operator accounts must have at least **1 HBAR** to pay for transaction fees.
+</Warning>
+
+An operator consists of:
+
+- **Account ID**: The Hedera account identifier (e.g., `0.0.123456`)
+- **Private Key**: The cryptographic key used to sign transactions
+
+## Configuring an Operator
+
+### Setting Operator Credentials
+
+You must configure an operator for each network you want to use:
+
+```bash
+# Set operator using account-id:private-key pair
+hcli network set-operator --operator 0.0.123456:302e020100300506032b657004220420... --network testnet
+
+# Set operator using an imported account alias
+hcli network set-operator --operator my-testnet-account --network testnet
+
+# Set mainnet operator
+hcli network set-operator --operator 0.0.789012:302e... --network mainnet
+```
+
+### Operator Storage
+
+Operator credentials are stored in the state directory at `~/.hiero-cli/state/network-config-storage.json`:
+
+```json
+{
+  "testnetOperator": {
+    "accountId": "0.0.123456",
+    "keyRefId": "kms-ref-abc123"
+  },
+  "mainnetOperator": {
+    "accountId": "0.0.789012",
+    "keyRefId": "kms-ref-def456"
+  }
+}
+```
+
+The private key is stored separately in the key management system (either as plaintext in `local` mode or encrypted in `local_encrypted` mode).
+
+### First-Time Setup Wizard
+
+<Info>
+When you run any command that requires an operator in interactive mode, the CLI will automatically launch an initialization wizard to guide you through configuring the operator.
+</Info>
+
+In script mode (non-interactive), an error will be thrown if the operator is not configured:
+
+```bash
+# Script mode requires operator to be pre-configured
+hcli hbar transfer --amount 1 --to 0.0.789012 --script
+# Error: No operator configured for current network
+```
+
+## What is a Payer?
+
+A **payer** is an account that pays for transaction fees, overriding the default operator. This allows you to:
+
+- Use different accounts for signing and paying
+- Delegate fee payment to another account
+- Manage costs across multiple accounts
+
+<Note>
+The operator is used as the payer by default. You only need to specify a payer when you want a different account to pay for fees.
+</Note>
+
+## Using the Payer Flag
+
+The `--payer` / `-P` flag is a global flag available on all commands:
+
+### Payer with Account Alias
+
+```bash
+# Transfer HBAR with a different account paying for the transaction
+hcli hbar transfer --amount 1 --to 0.0.789012 --payer myaccount
+
+# Create token with a specific account as payer
+hcli token create-ft --tokenName "MyToken" --symbol "MT" --payer another-account
+```
+
+### Payer with Account ID and Private Key
+
+```bash
+# Use inline account credentials as payer
+hcli hbar transfer --amount 1 --to 0.0.789012 --payer 0.0.123456:302e020100300506032b657004220420...
+
+# Using short form
+hcli token create-ft --tokenName "MyToken" --symbol "MT" -P 0.0.123456:302e...
+```
+
+### Combining Network and Payer Flags
+
+```bash
+# Execute on mainnet with specific payer
+hcli hbar transfer --amount 1 --to 0.0.789012 --network mainnet --payer myaccount
+
+# Using short forms
+hcli hbar transfer --amount 1 --to 0.0.789012 -N mainnet -P myaccount
+```
+
+## Operator vs. Payer Comparison
+
+| Aspect | Operator | Payer |
+|--------|----------|-------|
+| **Scope** | Network-wide default | Command-specific override |
+| **Configuration** | Persistent (stored in state) | Temporary (per-command) |
+| **Purpose** | Default signer and fee payer | Fee payer only |
+| **Required** | Yes (for each network) | No (optional) |
+| **Storage** | `~/.hiero-cli/state/` | Not stored |
+
+## Account Resolution
+
+When you specify an operator or payer, the CLI resolves the account using the Key Resolver service:
+
+### Resolution Methods
+
+1. **Account Alias**: Reference to an imported account
+   ```bash
+   --operator myaccount
+   --payer another-account
+   ```
+
+2. **Account ID + Private Key**: Inline credentials
+   ```bash
+   --operator 0.0.123456:302e020100300506032b657004220420...
+   --payer 0.0.789012:302e...
+   ```
+
+### Resolution Process
+
+The CLI follows this process to resolve account credentials:
+
+```typescript
+// 1. Check if it's an alias
+const accountData = api.account.getAccountByName(reference);
+if (accountData) {
+  return {
+    accountId: accountData.accountId,
+    keyRefId: accountData.keyRefId,
+  };
+}
+
+// 2. Parse as account-id:private-key pair
+const [accountId, privateKey] = reference.split(':');
+const { keyRefId } = api.kms.importPrivateKey('ecdsa', privateKey);
+
+return { accountId, keyRefId };
+```
+
+See `src/core/services/key-resolver/` for the complete implementation.
+
+## Transaction Signing Flow
+
+When you execute a command, the CLI follows this flow:
+
+1. **Determine the operator**: Get operator for current network
+2. **Check for payer override**: If `--payer` flag is provided, use it for fee payment
+3. **Resolve credentials**: Convert account reference to `{ accountId, keyRefId }`
+4. **Create client**: Initialize Hedera client with operator credentials
+5. **Sign transaction**: Use KMS service to sign with the operator's private key
+6. **Pay fees**: Fees are charged to payer (or operator if no payer specified)
+7. **Execute**: Submit signed transaction to network
+
+## Programmatic Access
+
+Plugins can access operator and payer information through the Network Service:
+
+```typescript
+// Get current operator
+const operator = api.network.getCurrentOperatorOrThrow();
+// Returns: { accountId: string, keyRefId: string }
+
+// Get operator for specific network
+const testnetOperator = api.network.getOperator('testnet');
+
+// Get current payer (if set via --payer flag)
+const payer = api.network.getPayer();
+// Returns: { accountId: string, keyRefId: string } | null
+
+// Set payer programmatically (session-scoped, in-memory only)
+api.network.setPayer({
+  accountId: '0.0.123456',
+  keyRefId: 'kms-ref-abc123',
+});
+
+// Check if any network has an operator configured
+const hasOperator = api.network.hasAnyOperator();
+```
+
+See `src/core/services/network/network-service.interface.ts` for the complete interface.
+
+## Security Considerations
+
+<Warning>
+**Never commit private keys to version control or share them publicly.**
+</Warning>
+
+### Best Practices
+
+1. **Use encrypted storage** for production keys:
+   ```bash
+   hcli config set -o default_key_manager -v local_encrypted
+   ```
+
+2. **Use account aliases** instead of inline credentials:
+   ```bash
+   # Import account once
+   hcli account import --key 0.0.123456:302e... --name myaccount --key-manager local_encrypted
+   
+   # Use alias in commands
+   hcli network set-operator --operator myaccount --network testnet
+   hcli hbar transfer --amount 1 --to 0.0.789012 --payer myaccount
+   ```
+
+3. **Separate mainnet and testnet operators**:
+   ```bash
+   hcli network set-operator --operator testnet-operator --network testnet
+   hcli network set-operator --operator mainnet-operator --network mainnet
+   ```
+
+4. **Use minimum required balance**: Keep only enough HBAR for transaction fees
+
+5. **Rotate keys regularly** for mainnet accounts
+
+## Example Workflows
+
+### Using Different Payer for Token Operations
+
+```bash
+# Operator: 0.0.123456 (configured for testnet)
+# Payer: 0.0.789012 (account with more HBAR)
+
+# Create token - fees paid by payer account
+hcli token create-ft \
+  --tokenName "MyToken" \
+  --symbol "MT" \
+  --payer my-funding-account
+
+# Transfer token - fees paid by operator (default)
+hcli token transfer-ft \
+  --tokenId 0.0.111111 \
+  --to 0.0.222222 \
+  --amount 100
+```
+
+### Cross-Network Operations
+
+```bash
+# Set operators for different networks
+hcli network set-operator --operator testnet-op --network testnet
+hcli network set-operator --operator mainnet-op --network mainnet
+
+# Execute on testnet (default network)
+hcli hbar transfer --amount 1 --to 0.0.111111
+
+# Execute on mainnet with override
+hcli hbar transfer --amount 1 --to 0.0.222222 --network mainnet
+
+# Execute on mainnet with custom payer
+hcli hbar transfer --amount 1 --to 0.0.222222 --network mainnet --payer mainnet-payer
+```
+
+## Next Steps
+
+<Card title="Networks" icon="network-wired" href="/concepts/networks">
+  Learn about network configuration and switching
+</Card>
+
+<Card title="Key Management" icon="key" href="/concepts/key-management">
+  Understand key storage and encryption options
+</Card>
+
+<Card title="State Management" icon="database" href="/concepts/state-management">
+  See how operator credentials are persisted
+</Card>

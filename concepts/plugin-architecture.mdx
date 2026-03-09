@@ -1,0 +1,288 @@
+---
+title: Plugin Architecture
+description: Understanding Hiero CLI's manifest-driven plugin system
+---
+
+## Overview
+
+Hiero CLI is built on a **manifest-driven plugin architecture** that allows developers to extend functionality without modifying the core codebase. Each plugin is a self-contained module that declares its capabilities through a manifest and integrates seamlessly with the CLI framework.
+
+## Core Principles
+
+The plugin system is designed around four fundamental principles:
+
+### 1. Stateless Plugins
+
+Plugins are functionally stateless—they don't maintain internal state between command executions. Instead, all persistent data is managed through the Core API's State Service, which stores data in namespaced JSON files on disk.
+
+<Info>
+This ensures plugins can be reloaded, tested in isolation, and composed without side effects. Each command handler receives fresh service instances via dependency injection and returns deterministic results based solely on inputs and external state.
+</Info>
+
+### 2. Dependency Injection
+
+Services are injected into command handlers through the `CommandHandlerArgs` interface. Every handler receives:
+
+- `api` - Full Core API with all services (account, token, network, etc.)
+- `state` - State management service for persistent data
+- `config` - Configuration service for CLI settings
+- `logger` - Structured logging service
+- `args` - Validated command arguments
+
+### 3. Manifest-Driven
+
+Plugins declare all capabilities in a manifest file:
+
+```typescript
+import type { PluginManifest } from '@/core';
+
+export const myPluginManifest: PluginManifest = {
+  name: 'my-plugin',
+  version: '1.0.0',
+  displayName: 'My Plugin',
+  description: 'A custom plugin for Hiero CLI',
+  commands: [
+    {
+      name: 'create',
+      summary: 'Create a new item',
+      description: 'Create a new item in the system',
+      options: [
+        {
+          name: 'name',
+          short: 'n',
+          type: 'string',
+          required: true,
+          description: 'Name of the item to create',
+        },
+      ],
+      handler: createHandler,
+      output: {
+        schema: MyPluginCreateOutputSchema,
+        humanTemplate: MY_PLUGIN_CREATE_TEMPLATE,
+      },
+    },
+  ],
+};
+```
+
+### 4. Type Safety
+
+Full TypeScript support throughout:
+
+- Input validation using Zod schemas
+- Output validation with typed schemas
+- Type-safe service interfaces
+- Inferred types from schemas
+
+## Plugin Structure
+
+A typical plugin follows this directory structure:
+
+```
+my-plugin/
+├── manifest.ts              # Plugin manifest (required)
+├── commands/                # Command handlers
+│   ├── create/
+│   │   ├── handler.ts       # Command handler
+│   │   ├── input.ts         # Input validation schema (Zod)
+│   │   ├── output.ts        # Output schema & template
+│   │   └── index.ts         # Command exports
+│   └── list/
+│       ├── handler.ts
+│       ├── input.ts
+│       ├── output.ts
+│       └── index.ts
+├── __tests__/               # Plugin tests
+│   └── unit/
+│       ├── create.test.ts
+│       └── list.test.ts
+├── schema.ts                # State schema (optional)
+├── types.ts                 # Plugin-specific types (optional)
+└── index.ts                 # Plugin entry point (optional)
+```
+
+## Command Handlers
+
+Command handlers validate input, execute business logic, and return results:
+
+```typescript
+import { CommandHandlerArgs, CommandResult } from '@/core';
+import { NotFoundError } from '@/core/errors';
+import { MyPluginCreateInputSchema } from './input';
+import { MyPluginCreateOutputSchema } from './output';
+
+export async function createHandler(
+  args: CommandHandlerArgs,
+): Promise<CommandResult> {
+  const { api, logger, state } = args;
+
+  // Validate input FIRST - ZodError propagates automatically
+  const validArgs = MyPluginCreateInputSchema.parse(args.args);
+
+  logger.info(`Creating item: ${validArgs.name}`);
+
+  // Business logic - throw CliError subclasses on failure
+  const result = await api.account.createAccount({
+    name: validArgs.name,
+    balance: 1000,
+  });
+
+  if (!result.accountId) {
+    throw new NotFoundError(`Failed to create account for: ${validArgs.name}`);
+  }
+
+  // Validate and store output
+  const output = MyPluginCreateOutputSchema.parse({
+    name: validArgs.name,
+    accountId: result.accountId,
+    createdAt: new Date().toISOString(),
+  });
+
+  state.set('my-plugin-data', validArgs.name, output);
+
+  return { result: output };
+}
+```
+
+<Note>
+Handlers never call `OutputService` directly—they just return data or throw errors. The core framework handles all serialization and formatting.
+</Note>
+
+## Input & Output Validation
+
+### Input Schemas
+
+All commands validate user input using Zod schemas:
+
+```typescript
+import { z } from 'zod';
+import { AccountReferenceSchema } from '@/core/schemas/common-schemas';
+
+export const MyPluginCreateInputSchema = z.object({
+  name: z.string().min(1, 'Name is required'),
+  value: z.string().optional(),
+  account: AccountReferenceSchema.optional(),
+});
+
+export type MyPluginCreateInput = z.infer<typeof MyPluginCreateInputSchema>;
+```
+
+### Output Schemas & Templates
+
+Output is validated using Zod schemas and formatted using Handlebars templates:
+
+```typescript
+import { z } from 'zod';
+import { EntityIdSchema, IsoTimestampSchema } from '@/core/schemas/common-schemas';
+
+export const MyPluginCreateOutputSchema = z.object({
+  accountId: EntityIdSchema,
+  name: z.string(),
+  value: z.string().optional(),
+  createdAt: IsoTimestampSchema,
+});
+
+export const MY_PLUGIN_CREATE_TEMPLATE = `
+✅ Created entry {{name}}
+   Account: {{accountId}}
+   Value: {{value}}
+   Created: {{createdAt}}
+`.trim();
+```
+
+## Namespace Isolation
+
+Each plugin has its own state namespace for data isolation:
+
+```typescript
+// Good: Use plugin-specific namespace
+api.state.set('my-plugin-data', 'key', data);
+
+// Bad: Don't use generic namespaces
+api.state.set('data', 'key', data);
+```
+
+<Warning>
+Always use descriptive, plugin-specific namespace names to prevent conflicts with other plugins.
+</Warning>
+
+## Reserved Options
+
+The following CLI options are reserved by the core and cannot be used in plugin commands:
+
+- `--format` - Output format control
+- `--json` - Legacy JSON output flag
+- `--output` - Output file destination
+- `--script` - Script mode flag
+- `--color` / `--no-color` - ANSI color control
+- `--verbose` / `-v` - Verbose logging
+- `--quiet` / `-q` - Quiet mode
+- `--debug` - Debug logging
+- `--help` / `-h` - Help display
+- `--version` / `-V` - Version display
+- `--network` / `-N` - Global network override
+- `--payer` / `-P` - Global payer account override
+
+## Error Handling
+
+Plugins throw typed `CliError` subclasses—no try-catch needed in handlers:
+
+```typescript
+import { NotFoundError, NetworkError, ValidationError } from '@/core';
+
+export async function myHandler(
+  args: CommandHandlerArgs,
+): Promise<CommandResult> {
+  const validArgs = MyInputSchema.parse(args.args);
+
+  const entity = await api.someService.find(validArgs.id);
+  if (!entity) {
+    throw new NotFoundError(`Entity not found: ${validArgs.id}`);
+  }
+
+  // Service errors propagate automatically
+  const result = await api.someService.execute(entity);
+
+  return { result };
+}
+```
+
+**Available error types**: `ValidationError`, `NotFoundError`, `NetworkError`, `AuthorizationError`, `ConfigurationError`, `TransactionError`, `StateError`, `FileError`.
+
+## Plugin Distribution
+
+Plugins can be distributed as npm packages:
+
+```json
+{
+  "name": "@hiero-ledger/hiero-cli-plugin-my-plugin",
+  "version": "1.0.0",
+  "description": "My custom Hiero CLI plugin",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist/**/*"],
+  "dependencies": {
+    "@hiero-ledger/hiero-cli": "^1.0.0"
+  }
+}
+```
+
+Install custom plugins using the plugin management plugin:
+
+```bash
+hcli plugin-management add --path /path/to/plugin
+```
+
+## Next Steps
+
+<Card title="State Management" icon="database" href="/concepts/state-management">
+  Learn how state is stored and managed across plugins
+</Card>
+
+<Card title="Networks" icon="network-wired" href="/concepts/networks">
+  Understand network configuration and switching
+</Card>
+
+<Card title="Operators and Payers" icon="user" href="/concepts/operators-and-payers">
+  Configure accounts for transaction signing
+</Card>

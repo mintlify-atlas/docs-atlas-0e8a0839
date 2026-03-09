@@ -1,0 +1,460 @@
+---
+title: 'Contributing Guide'
+description: 'How to contribute to Hiero CLI development'
+icon: 'git-alt'
+---
+
+## Welcome Contributors!
+
+We're excited that you're interested in contributing to Hiero CLI! This guide will help you get started with the development workflow.
+
+## Development Setup
+
+### Prerequisites
+
+- **Node.js**: >= 18.0.0
+- **npm**: >= 8.0.0
+- **Git**: Latest version
+
+### Installation
+
+Clone the repository and install dependencies:
+
+```bash
+# Clone the repository
+git clone https://github.com/hiero-ledger/hiero-cli.git
+cd hiero-cli
+
+# Install dependencies
+npm install
+```
+
+### Build the Project
+
+```bash
+# Full build (format, compile, copy contracts)
+npm run build
+
+# Development build with watch mode
+npm run dev-build
+
+# Watch for changes
+npm run watch
+```
+
+## Development Workflow
+
+### 1. Create a Feature Branch
+
+Always create a new branch for your work:
+
+```bash
+# Create and switch to a new branch
+git checkout -b feature/my-new-feature
+
+# Or for bug fixes
+git checkout -b fix/issue-description
+```
+
+### 2. Make Your Changes
+
+Follow the project structure and coding standards:
+
+- **Plugin Development**: Add new features as plugins in `src/plugins/`
+- **Core Services**: Modify core services in `src/core/services/`
+- **Types & Interfaces**: Update type definitions in `src/core/types/`
+- **Documentation**: Update relevant documentation files
+
+### 3. Write Tests
+
+All new features and bug fixes must include tests:
+
+<CodeGroup>
+```bash Unit Tests
+# Run unit tests
+npm run test:unit
+
+# Run specific test file
+jest src/plugins/account/__tests__/unit/create.test.ts
+```
+
+```bash Integration Tests
+# Run integration tests
+npm run test:integration
+```
+
+```bash All Tests
+# Run all tests
+npm run test:all
+```
+</CodeGroup>
+
+See the [Testing Guide](/development/testing) for detailed testing patterns.
+
+### 4. Code Quality Checks
+
+Before committing, ensure your code passes all quality checks:
+
+<CodeGroup>
+```bash Linting
+# Check for lint errors
+npm run lint
+
+# Auto-fix lint issues
+npm run lint:fix
+```
+
+```bash Formatting
+# Check formatting
+npm run format:check
+
+# Auto-format code
+npm run format
+```
+</CodeGroup>
+
+### 5. Commit Your Changes
+
+Write clear, descriptive commit messages:
+
+```bash
+# Stage your changes
+git add .
+
+# Commit with a descriptive message
+git commit -m "feat: add new account creation command"
+
+# Or for bug fixes
+git commit -m "fix: resolve balance calculation issue"
+```
+
+**Commit Message Guidelines:**
+
+- `feat:` - New feature
+- `fix:` - Bug fix
+- `docs:` - Documentation changes
+- `test:` - Test additions or modifications
+- `refactor:` - Code refactoring
+- `chore:` - Maintenance tasks
+
+### 6. Push and Create Pull Request
+
+```bash
+# Push your branch
+git push origin feature/my-new-feature
+
+# Create a pull request on GitHub
+```
+
+## Working on Plugins
+
+Most feature work lives in the built-in plugins under `src/plugins/`:
+
+### Plugin Structure
+
+```
+src/plugins/
+├── account/
+│   ├── manifest.ts
+│   ├── commands/
+│   │   ├── create/
+│   │   │   ├── handler.ts
+│   │   │   ├── input.ts
+│   │   │   ├── output.ts
+│   │   │   └── index.ts
+│   │   └── ...
+│   ├── __tests__/
+│   │   └── unit/
+│   └── README.md
+├── token/
+├── network/
+└── ...
+```
+
+### Adding a New Plugin
+
+1. **Create plugin directory**: `src/plugins/my-plugin/`
+2. **Define manifest**: `manifest.ts` with plugin metadata
+3. **Implement commands**: Create command handlers in `commands/`
+4. **Add tests**: Create tests in `__tests__/unit/`
+5. **Update documentation**: Add plugin README and update main docs
+
+See the [Plugin Development Guide](/development/plugin-development) for details.
+
+### Modifying Existing Plugins
+
+When modifying a plugin:
+
+- Follow existing patterns and structure
+- Update the plugin's `README.md` to reflect changes
+- Add or update tests to cover new behavior
+- Ensure backward compatibility when possible
+
+## Code Style & Standards
+
+### TypeScript Guidelines
+
+<Check>
+- **Use strict typing**: Avoid `any`, prefer specific types
+- **Use interfaces**: Define clear interfaces for all data structures
+- **Document exports**: Add JSDoc comments to exported functions
+- **Prefer functional**: Use functional programming patterns where appropriate
+</Check>
+
+```typescript
+// Good: Strict typing with interface
+interface CreateAccountParams {
+  name: string;
+  balance: bigint;
+  keyType?: 'ECDSA' | 'ED25519';
+}
+
+export async function createAccount(
+  params: CreateAccountParams
+): Promise<AccountResult> {
+  // Implementation
+}
+
+// Bad: Using any
+export async function createAccount(params: any): Promise<any> {
+  // Implementation
+}
+```
+
+### Error Handling
+
+<Check>
+- **Use typed errors**: Throw `CliError` subclasses from `@/core/errors`
+- **Validate early**: Use Zod schemas for input validation
+- **Let errors propagate**: Don't catch errors unless you can handle them
+- **Provide context**: Include helpful error messages
+</Check>
+
+```typescript
+import { NotFoundError, ValidationError } from '@/core';
+
+// Good: Typed errors with context
+if (!entity) {
+  throw new NotFoundError(`Entity not found: ${entityId}`);
+}
+
+// Validate with Zod
+const validArgs = InputSchema.parse(args.args);
+```
+
+### State Management
+
+<Check>
+- **Use namespaces**: Always use plugin-specific namespaces
+- **Define schemas**: Create Zod schemas for state data
+- **Type safety**: Use TypeScript types inferred from schemas
+</Check>
+
+```typescript
+// Good: Plugin-specific namespace
+api.state.set('my-plugin-data', key, data);
+
+// Bad: Generic namespace
+api.state.set('data', key, data);
+```
+
+## Testing Requirements
+
+### Test Coverage
+
+All contributions must maintain or improve test coverage:
+
+- **Minimum coverage**: 80% for new code
+- **Test all paths**: Cover success and error cases
+- **Integration tests**: Add integration tests for new features
+
+### Test Structure
+
+```typescript
+describe('feature name', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('should handle success case', async () => {
+    // Arrange
+    const api = makeApiMocks();
+    const args = makeArgs(api, logger, { /* args */ });
+
+    // Act
+    const result = await handler(args);
+
+    // Assert
+    expect(result.result).toBeDefined();
+  });
+
+  test('should handle error case', async () => {
+    // Test error handling
+  });
+});
+```
+
+See the [Testing Guide](/development/testing) for comprehensive testing patterns.
+
+## Configuration & State Storage
+
+The CLI stores state and configuration in the user's home directory:
+
+- **State files**: `~/.hiero-cli/state/*.json`
+- **Configuration**: Managed via `ConfigService`
+- **Per-plugin state**: Each plugin has its own namespace
+
+For details, see the root README's **Configuration & State Storage** section.
+
+## Documentation Requirements
+
+All contributions should include appropriate documentation:
+
+### Code Documentation
+
+- **JSDoc comments**: Add JSDoc to all exported functions and types
+- **Inline comments**: Explain complex logic
+- **Type annotations**: Use TypeScript types throughout
+
+```typescript
+/**
+ * Creates a new Hedera account with specified parameters.
+ *
+ * @param args - Command handler arguments
+ * @param args.args.name - Account name/alias
+ * @param args.args.balance - Initial balance in HBAR
+ * @param args.args.keyType - Key algorithm (ECDSA or ED25519)
+ * @returns Command result with account details
+ * @throws {ValidationError} When input validation fails
+ * @throws {NetworkError} When network operation fails
+ */
+export async function createAccount(
+  args: CommandHandlerArgs
+): Promise<CommandResult> {
+  // Implementation
+}
+```
+
+### User Documentation
+
+- **Plugin READMEs**: Update plugin-specific README files
+- **Main documentation**: Update relevant documentation pages
+- **Examples**: Add usage examples for new features
+
+## Pull Request Guidelines
+
+### Before Submitting
+
+<CheckGroup>
+  <Check>All tests pass (`npm run test:all`)</Check>
+  <Check>Code is formatted (`npm run format`)</Check>
+  <Check>No lint errors (`npm run lint`)</Check>
+  <Check>Documentation is updated</Check>
+  <Check>Commit messages are clear and descriptive</Check>
+</CheckGroup>
+
+### PR Description Template
+
+```markdown
+## Description
+Brief description of the changes.
+
+## Type of Change
+- [ ] Bug fix
+- [ ] New feature
+- [ ] Breaking change
+- [ ] Documentation update
+
+## Testing
+- [ ] Unit tests added/updated
+- [ ] Integration tests added/updated
+- [ ] Manual testing performed
+
+## Checklist
+- [ ] Code follows project style guidelines
+- [ ] Self-review completed
+- [ ] Comments added for complex code
+- [ ] Documentation updated
+- [ ] No new warnings generated
+```
+
+### Review Process
+
+1. **Automated checks**: CI/CD runs tests and linting
+2. **Code review**: Maintainers review your code
+3. **Feedback**: Address review comments
+4. **Approval**: PR is approved by maintainers
+5. **Merge**: PR is merged to main branch
+
+## Commit Guidelines
+
+### Keep Commits Focused
+
+<Warning>
+- Avoid mixing unrelated changes in a single commit
+- Don't include unnecessary formatting changes
+- Keep patches small and composable
+</Warning>
+
+### Run Tests Before Committing
+
+```bash
+# Run full test suite
+npm run test:all
+
+# Check formatting and linting
+npm run format:check
+npm run lint
+```
+
+### Update Tests with Behavior Changes
+
+When you change behavior:
+
+- Add new tests to cover the new logic
+- Update existing tests that are affected
+- Ensure all tests pass
+
+### Keep Documentation in Sync
+
+Update documentation files when you:
+
+- Change plugin behavior
+- Add new commands or options
+- Modify configuration options
+- Update state management
+
+## Getting Help
+
+### Resources
+
+<CardGroup cols={2}>
+  <Card title="Plugin Development" icon="puzzle-piece" href="/development/plugin-development">
+    Learn plugin development patterns
+  </Card>
+  <Card title="Core API Reference" icon="code" href="/development/core-api">
+    Complete API documentation
+  </Card>
+  <Card title="Testing Guide" icon="flask" href="/development/testing">
+    Testing best practices
+  </Card>
+  <Card title="Plugin Architecture" icon="sitemap" href="/concepts/plugin-architecture">
+    System architecture overview
+  </Card>
+</CardGroup>
+
+### Questions or Issues
+
+If you see an opportunity to improve the codebase or have questions:
+
+- **Open an issue**: For bugs, feature requests, or questions
+- **Start a discussion**: For general improvements or ideas
+- **Submit a PR**: For direct code contributions
+
+## License
+
+By contributing to Hiero CLI, you agree that your contributions will be licensed under the project's license.
+
+---
+
+Thank you for contributing to Hiero CLI! 🎉

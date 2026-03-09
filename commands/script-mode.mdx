@@ -1,0 +1,693 @@
+---
+title: "Script Mode"
+description: "Using Hiero CLI in scripts, automation, and CI/CD pipelines with non-interactive mode"
+---
+
+## Introduction
+
+Script mode (also called non-interactive mode) is designed for using Hiero CLI in automated environments like:
+
+- Shell scripts
+- CI/CD pipelines (GitHub Actions, GitLab CI, Jenkins)
+- Docker containers
+- Scheduled jobs (cron)
+- Integration tests
+
+In script mode, the CLI:
+- Outputs machine-readable JSON
+- Skips interactive prompts
+- Returns predictable exit codes
+- Provides structured error messages
+
+## Enabling Script Mode
+
+Script mode is automatically enabled when you use the `--format json` flag:
+
+```bash
+hcli --format json account balance --account 0.0.123456
+```
+
+When in script mode, the CLI:
+1. Sets output format to JSON
+2. Disables interactive initialization wizard
+3. Disables colored output
+4. Suppresses "use --help" hints after errors
+5. Returns structured error objects
+
+## Interactive vs Script Mode
+
+### Interactive Mode (Default)
+
+Designed for human use in a terminal:
+
+```bash
+# Human-readable output
+hcli account balance --account 0.0.123456
+```
+
+Output:
+```
+Account Balance
+===============
+
+Account ID: 0.0.123456
+HBAR Balance: 100.50 ℏ
+
+Token Balances:
+- TokenA (0.0.234567): 1,000.00 tokens
+```
+
+**Behavior:**
+- Formatted, colored output
+- Interactive prompts for missing configuration
+- Helpful error messages with suggestions
+- Confirmation prompts for destructive operations
+
+### Script Mode (Non-Interactive)
+
+Designed for machine consumption:
+
+```bash
+# Machine-readable JSON output
+hcli --format json account balance --account 0.0.123456
+```
+
+Output:
+```json
+{
+  "accountId": "0.0.123456",
+  "hbarBalance": "100.50",
+  "tokenBalances": [
+    {
+      "tokenId": "0.0.234567",
+      "tokenName": "TokenA",
+      "balance": "1000.00"
+    }
+  ]
+}
+```
+
+**Behavior:**
+- Structured JSON output
+- No interactive prompts (errors instead)
+- Structured error objects
+- No confirmation prompts with `--confirm` flag
+
+## Key Differences
+
+<CardGroup cols={2}>
+  <Card title="Initialization" icon="power-off">
+    **Interactive**: Launches setup wizard if operator not configured
+    
+    **Script**: Throws error, requires `hcli network set-operator` first
+  </Card>
+  <Card title="Confirmation" icon="hand">
+    **Interactive**: Prompts user for confirmation on destructive operations
+    
+    **Script**: Requires `--confirm` flag to proceed
+  </Card>
+  <Card title="Output" icon="display">
+    **Interactive**: Human-readable, colored, formatted text
+    
+    **Script**: Structured JSON objects
+  </Card>
+  <Card title="Errors" icon="triangle-exclamation">
+    **Interactive**: Helpful messages with suggestions
+    
+    **Script**: JSON error objects with error codes
+  </Card>
+</CardGroup>
+
+## Essential Flags for Script Mode
+
+### 1. Format Flag (Required)
+
+```bash
+--format json
+```
+
+Enables script mode and JSON output.
+
+### 2. Confirm Flag (Often Needed)
+
+```bash
+--confirm
+```
+
+Skips confirmation prompts for destructive operations.
+
+### 3. Network Flag (Recommended)
+
+```bash
+--network <network>
+```
+
+Explicitly specifies the target network to avoid ambiguity.
+
+### Combined Example
+
+```bash
+hcli --network testnet --format json --confirm account clear
+```
+
+## Setting Up for Script Mode
+
+### Step 1: Configure Operator
+
+Before running commands in script mode, configure the operator for each network:
+
+```bash
+# Set operator for testnet
+hcli network set-operator --operator 0.0.123456:302e... --network testnet
+
+# Set operator for mainnet
+hcli network set-operator --operator 0.0.456789:302e... --network mainnet
+```
+
+<Note>
+The initialization wizard is disabled in script mode. You must configure operators manually.
+</Note>
+
+### Step 2: Verify Configuration
+
+Test your configuration:
+
+```bash
+# Check if operator is configured
+hcli --format json network info
+```
+
+### Step 3: Run Commands
+
+Now you can run commands in script mode:
+
+```bash
+hcli --format json account balance --account 0.0.123456
+```
+
+## Script Examples
+
+### Basic Shell Script
+
+```bash
+#!/bin/bash
+set -e  # Exit on error
+
+# Configuration
+NETWORK="testnet"
+ACCOUNT="0.0.123456"
+
+# Get account balance
+echo "Fetching balance for $ACCOUNT..."
+balance=$(hcli --network "$NETWORK" --format json account balance --account "$ACCOUNT" | jq -r '.hbarBalance')
+
+if [ $? -eq 0 ]; then
+  echo "Balance: $balance HBAR"
+else
+  echo "Failed to fetch balance"
+  exit 1
+fi
+```
+
+### Error Handling
+
+```bash
+#!/bin/bash
+
+# Run command and capture output
+output=$(hcli --format json account balance --account 0.0.123456 2>&1)
+exit_code=$?
+
+if [ $exit_code -eq 0 ]; then
+  # Success - parse JSON output
+  balance=$(echo "$output" | jq -r '.hbarBalance')
+  echo "Balance: $balance HBAR"
+else
+  # Error - parse error message
+  error=$(echo "$output" | jq -r '.error // .message // "Unknown error"')
+  echo "Error: $error"
+  exit 1
+fi
+```
+
+### Multiple Operations
+
+```bash
+#!/bin/bash
+set -e
+
+# Configuration
+NETWORK="testnet"
+FORMAT="--format json"
+
+# Create account
+echo "Creating account..."
+account_output=$(hcli --network "$NETWORK" $FORMAT account create --balance 10)
+account_id=$(echo "$account_output" | jq -r '.accountId')
+echo "Created account: $account_id"
+
+# Transfer HBAR
+echo "Transferring HBAR..."
+hcli --network "$NETWORK" $FORMAT hbar transfer --to "$account_id" --amount 5
+
+# Check balance
+echo "Checking balance..."
+balance=$(hcli --network "$NETWORK" $FORMAT account balance --account "$account_id" | jq -r '.hbarBalance')
+echo "Final balance: $balance HBAR"
+```
+
+### Using Environment Variables
+
+```bash
+#!/bin/bash
+
+# Load configuration from environment
+NETWORK="${HIERO_NETWORK:-testnet}"
+OPERATOR="${HIERO_OPERATOR}"
+PRIVATE_KEY="${HIERO_PRIVATE_KEY}"
+
+if [ -z "$OPERATOR" ] || [ -z "$PRIVATE_KEY" ]; then
+  echo "Error: HIERO_OPERATOR and HIERO_PRIVATE_KEY must be set"
+  exit 1
+fi
+
+# Set operator
+hcli network set-operator --operator "$OPERATOR:$PRIVATE_KEY" --network "$NETWORK"
+
+# Run operations
+hcli --network "$NETWORK" --format json account list
+```
+
+## CI/CD Pipeline Examples
+
+### GitHub Actions
+
+```yaml
+name: Hedera Deployment
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+      
+      - name: Install Hiero CLI
+        run: npm install -g @hiero-ledger/hiero-cli
+      
+      - name: Configure Operator
+        env:
+          OPERATOR_ID: ${{ secrets.HEDERA_OPERATOR_ID }}
+          OPERATOR_KEY: ${{ secrets.HEDERA_OPERATOR_KEY }}
+        run: |
+          hcli network set-operator \
+            --operator "$OPERATOR_ID:$OPERATOR_KEY" \
+            --network testnet
+      
+      - name: Deploy Smart Contract
+        run: |
+          hcli --network testnet --format json contract deploy \
+            --bytecode ./build/MyContract.bin \
+            --gas 100000
+```
+
+### GitLab CI
+
+```yaml
+stages:
+  - test
+  - deploy
+
+variables:
+  HIERO_NETWORK: "testnet"
+
+before_script:
+  - npm install -g @hiero-ledger/hiero-cli
+  - hcli network set-operator --operator "$OPERATOR_ID:$OPERATOR_KEY" --network "$HIERO_NETWORK"
+
+test:
+  stage: test
+  script:
+    - hcli --network "$HIERO_NETWORK" --format json account list
+    - hcli --network "$HIERO_NETWORK" --format json account balance --account "$TEST_ACCOUNT"
+
+deploy:
+  stage: deploy
+  script:
+    - hcli --network "$HIERO_NETWORK" --format json contract deploy --bytecode ./build/MyContract.bin
+  only:
+    - main
+```
+
+### Docker Container
+
+```dockerfile
+FROM node:18-alpine
+
+# Install Hiero CLI
+RUN npm install -g @hiero-ledger/hiero-cli
+
+# Set working directory
+WORKDIR /app
+
+# Copy deployment script
+COPY deploy.sh .
+RUN chmod +x deploy.sh
+
+# Environment variables (set at runtime)
+ENV HIERO_NETWORK=testnet
+ENV HIERO_OPERATOR_ID=""
+ENV HIERO_OPERATOR_KEY=""
+
+# Run deployment
+CMD ["./deploy.sh"]
+```
+
+With deployment script:
+
+```bash
+#!/bin/sh
+set -e
+
+# Configure operator
+hcli network set-operator \
+  --operator "$HIERO_OPERATOR_ID:$HIERO_OPERATOR_KEY" \
+  --network "$HIERO_NETWORK"
+
+# Run deployment commands
+hcli --network "$HIERO_NETWORK" --format json account list
+hcli --network "$HIERO_NETWORK" --format json contract deploy --bytecode /app/contract.bin
+```
+
+## Parsing JSON Output
+
+### Using jq
+
+`jq` is a powerful JSON processor for shell scripts:
+
+```bash
+# Extract single field
+balance=$(hcli --format json account balance --account 0.0.123456 | jq -r '.hbarBalance')
+
+# Extract nested field
+token_id=$(hcli --format json token create-ft --name "Test" --symbol "TST" | jq -r '.tokenId')
+
+# Filter array
+hcli --format json account list | jq -r '.accounts[] | select(.network == "testnet") | .accountId'
+
+# Pretty print
+hcli --format json account balance --account 0.0.123456 | jq '.'
+```
+
+### Using Python
+
+```python
+import subprocess
+import json
+
+# Run command and parse output
+result = subprocess.run(
+    ['hcli', '--format', 'json', 'account', 'balance', '--account', '0.0.123456'],
+    capture_output=True,
+    text=True
+)
+
+if result.returncode == 0:
+    data = json.loads(result.stdout)
+    balance = data['hbarBalance']
+    print(f"Balance: {balance} HBAR")
+else:
+    error = json.loads(result.stderr)
+    print(f"Error: {error.get('message', 'Unknown error')}")
+```
+
+### Using Node.js
+
+```javascript
+const { execSync } = require('child_process');
+
+try {
+  // Run command
+  const output = execSync(
+    'hcli --format json account balance --account 0.0.123456',
+    { encoding: 'utf8' }
+  );
+  
+  // Parse output
+  const data = JSON.parse(output);
+  console.log(`Balance: ${data.hbarBalance} HBAR`);
+  
+} catch (error) {
+  // Handle error
+  const errorData = JSON.parse(error.stderr || error.stdout);
+  console.error(`Error: ${errorData.message}`);
+  process.exit(1);
+}
+```
+
+## Exit Codes
+
+The CLI uses standard exit codes:
+
+- **0** - Success
+- **1** - Error
+
+Check exit codes in scripts:
+
+```bash
+# Using if statement
+if hcli --format json account balance --account 0.0.123456; then
+  echo "Success"
+else
+  echo "Failed"
+fi
+
+# Using || operator
+hcli --format json account balance --account 0.0.123456 || exit 1
+
+# Capture exit code
+hcli --format json account balance --account 0.0.123456
+exit_code=$?
+if [ $exit_code -ne 0 ]; then
+  echo "Command failed with exit code $exit_code"
+  exit 1
+fi
+```
+
+## Error Handling
+
+### Error Structure
+
+In script mode, errors are returned as JSON objects:
+
+```json
+{
+  "error": "ValidationError",
+  "message": "Account 0.0.123456 not found",
+  "code": "ACCOUNT_NOT_FOUND"
+}
+```
+
+### Handling Errors in Scripts
+
+```bash
+#!/bin/bash
+
+# Capture both stdout and stderr
+output=$(hcli --format json account balance --account 0.0.999999 2>&1)
+exit_code=$?
+
+if [ $exit_code -ne 0 ]; then
+  # Parse error from JSON
+  error_msg=$(echo "$output" | jq -r '.message // "Unknown error"')
+  error_code=$(echo "$output" | jq -r '.code // "UNKNOWN"')
+  
+  echo "Error: $error_msg (Code: $error_code)"
+  
+  # Handle specific errors
+  case "$error_code" in
+    "ACCOUNT_NOT_FOUND")
+      echo "The specified account does not exist"
+      ;;
+    "INSUFFICIENT_BALANCE")
+      echo "Account does not have sufficient balance"
+      ;;
+    *)
+      echo "An unexpected error occurred"
+      ;;
+  esac
+  
+  exit 1
+fi
+```
+
+## Best Practices
+
+### 1. Always Use `--format json`
+
+```bash
+# Good
+hcli --format json account balance --account 0.0.123456
+
+# Bad (unreliable parsing)
+hcli account balance --account 0.0.123456 | grep "Balance:"
+```
+
+### 2. Explicitly Specify Network
+
+```bash
+# Good
+hcli --network testnet --format json account balance --account 0.0.123456
+
+# Risky (relies on default network)
+hcli --format json account balance --account 0.0.123456
+```
+
+### 3. Use `set -e` in Bash Scripts
+
+```bash
+#!/bin/bash
+set -e  # Exit immediately on error
+
+hcli --format json account create --balance 10
+hcli --format json hbar transfer --to 0.0.123456 --amount 5
+```
+
+### 4. Store Sensitive Data Securely
+
+```bash
+# Good - use environment variables
+hcli network set-operator --operator "$OPERATOR_ID:$OPERATOR_KEY" --network testnet
+
+# Bad - hardcoded credentials
+hcli network set-operator --operator "0.0.123456:302e..." --network testnet
+```
+
+### 5. Add Logging
+
+```bash
+#!/bin/bash
+
+log() {
+  echo "[$(date +'%Y-%m-%d %H:%M:%S')] $*"
+}
+
+log "Starting deployment..."
+hcli --format json account balance --account 0.0.123456
+log "Balance checked"
+
+hcli --format json contract deploy --bytecode ./contract.bin
+log "Contract deployed"
+```
+
+### 6. Validate JSON Output
+
+```bash
+# Validate JSON is parseable before using it
+output=$(hcli --format json account balance --account 0.0.123456)
+
+if echo "$output" | jq empty 2>/dev/null; then
+  balance=$(echo "$output" | jq -r '.hbarBalance')
+  echo "Balance: $balance"
+else
+  echo "Invalid JSON output"
+  exit 1
+fi
+```
+
+### 7. Use Timeouts
+
+```bash
+# Prevent hanging scripts
+timeout 30s hcli --format json account balance --account 0.0.123456 || {
+  echo "Command timed out"
+  exit 1
+}
+```
+
+## Common Pitfalls
+
+### ❌ Forgetting `--format json`
+
+```bash
+# Won't work reliably
+balance=$(hcli account balance --account 0.0.123456 | grep "Balance" | awk '{print $2}')
+
+# Use this instead
+balance=$(hcli --format json account balance --account 0.0.123456 | jq -r '.hbarBalance')
+```
+
+### ❌ Not Configuring Operator First
+
+```bash
+# Will fail in script mode
+hcli --format json account create --balance 10
+
+# Configure operator first
+hcli network set-operator --operator "$OPERATOR_ID:$OPERATOR_KEY" --network testnet
+hcli --format json account create --balance 10
+```
+
+### ❌ Ignoring Exit Codes
+
+```bash
+# Bad - doesn't check if command succeeded
+balance=$(hcli --format json account balance --account 0.0.123456 | jq -r '.hbarBalance')
+echo "Balance: $balance"
+
+# Good - checks exit code
+if output=$(hcli --format json account balance --account 0.0.123456); then
+  balance=$(echo "$output" | jq -r '.hbarBalance')
+  echo "Balance: $balance"
+else
+  echo "Failed to get balance"
+  exit 1
+fi
+```
+
+### ❌ Hardcoding Credentials
+
+```bash
+# Never do this
+hcli --payer 0.0.123456:302e020100300506032b6570... hbar transfer --to 0.0.789012 --amount 10
+
+# Use environment variables
+hcli --payer "$OPERATOR_ID:$OPERATOR_KEY" hbar transfer --to 0.0.789012 --amount 10
+```
+
+## Troubleshooting
+
+### Command Hangs
+
+If a command hangs waiting for input:
+- Ensure you're using `--format json` for script mode
+- Add `--confirm` flag for destructive operations
+- Check if operator is configured
+
+### Invalid JSON Output
+
+If output isn't valid JSON:
+- Verify `--format json` is specified before the plugin name
+- Check that stderr isn't mixed with stdout
+- Redirect stderr separately: `2>&1` or `2>/dev/null`
+
+### Permission Errors
+
+If you get permission errors:
+- Check file permissions on `~/.hiero-cli/state/` directory
+- Ensure the user running the script has access to the state directory
+- In Docker, make sure volume mounts have correct permissions
+
+## Next Steps
+
+- Review [Global Flags](/commands/global-flags) for detailed flag documentation
+- Understand [Command Structure](/commands/overview) and help system
+- Explore plugin documentation for specific command examples

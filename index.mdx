@@ -1,97 +1,148 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Hiero CLI"
+description: "Command line tool for managing Hedera Hashgraph environments, accounts, tokens, and smart contracts"
 ---
 
-## Setting up
+<Note>
+  The Hiero CLI is a powerful command-line interface for developers building on the Hedera network. Manage accounts, tokens, smart contracts, and more with a simple, intuitive CLI.
+</Note>
 
-Get your documentation site up and running in minutes.
+## Quick Start
 
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
+Get started with Hiero CLI in minutes.
 
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Install Hiero CLI via npm, Homebrew, or from source
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Quickstart Guide" icon="rocket" href="/quickstart">
+    Create your first account and transfer HBAR in under 5 minutes
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Configuration" icon="gear" href="/configuration">
+    Set up networks, operators, and key management
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Plugin Architecture" icon="puzzle-piece" href="/concepts/plugin-architecture">
+    Learn how Hiero CLI's extensible plugin system works
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## Key Features
 
-Everything you need to create world-class documentation.
+Hiero CLI provides comprehensive tools for Hedera development.
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
+<CardGroup cols={3}>
+  <Card title="Account Management" icon="user" href="/plugins/account">
+    Create, import, and manage Hedera accounts with flexible key storage
   </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
+  <Card title="Token Operations" icon="coins" href="/plugins/token">
+    Create and manage fungible and non-fungible tokens (NFTs)
   </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
+  <Card title="Smart Contracts" icon="file-contract" href="/plugins/contract">
+    Compile, deploy, and verify Solidity smart contracts
   </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
+  <Card title="HBAR Transfers" icon="money-bill-transfer" href="/plugins/hbar">
+    Send HBAR between accounts with simple commands
   </Card>
-</Columns>
+  <Card title="HCS Topics" icon="messages" href="/plugins/topic">
+    Create topics and submit messages to the Hedera Consensus Service
+  </Card>
+  <Card title="Multi-Network" icon="network-wired" href="/concepts/networks">
+    Support for mainnet, testnet, previewnet, and localnet
+  </Card>
+</CardGroup>
 
-## Need inspiration?
+## Example Commands
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+```bash Terminal
+# Create a new account with 10 HBAR
+hcli account create --balance 10 --name my-account
+
+# Transfer HBAR to another account
+hcli hbar transfer --to 0.0.123456 --amount 5
+
+# Create a fungible token
+hcli token create-ft --tokenName "MyToken" --symbol "MTK" --initialSupply 1000000
+
+# Deploy a smart contract
+hcli contract create --name MyContract --file ./MyContract.sol
+
+# Check account balance
+hcli account balance --account my-account
+```
+
+## Plugin Ecosystem
+
+Hiero CLI is built on a powerful plugin architecture that makes it extensible and modular.
+
+<CardGroup cols={2}>
+  <Card title="Account Plugin" icon="id-card" href="/plugins/account">
+    Create, import, manage accounts, and view balances
+  </Card>
+  <Card title="Token Plugin" icon="coin" href="/plugins/token">
+    Full lifecycle management for fungible and non-fungible tokens
+  </Card>
+  <Card title="Contract Plugin" icon="file-code" href="/plugins/contract">
+    Compile, deploy, and verify smart contracts on Hedera
+  </Card>
+  <Card title="Network Plugin" icon="globe" href="/plugins/network">
+    Switch networks and manage operator credentials
+  </Card>
+  <Card title="Topic Plugin" icon="message" href="/plugins/topic">
+    Create topics and manage HCS messages
+  </Card>
+  <Card title="View All Plugins" icon="grid" href="/plugins/overview">
+    Explore all available plugins and their capabilities
+  </Card>
+</CardGroup>
+
+## Core Concepts
+
+Understand the fundamental concepts behind Hiero CLI.
+
+<CardGroup cols={2}>
+  <Card title="Plugin Architecture" icon="puzzle-piece" href="/concepts/plugin-architecture">
+    Learn how the plugin system enables extensibility
+  </Card>
+  <Card title="Networks" icon="server" href="/concepts/networks">
+    Understand network configuration and switching
+  </Card>
+  <Card title="Operators & Payers" icon="wallet" href="/concepts/operators-and-payers">
+    Configure accounts that pay for transactions
+  </Card>
+  <Card title="State Management" icon="database" href="/concepts/state-management">
+    How Hiero CLI stores and manages state
+  </Card>
+  <Card title="Key Management" icon="key" href="/concepts/key-management">
+    Secure storage options for private keys
+  </Card>
+</CardGroup>
+
+## Developer Resources
+
+Extend Hiero CLI or integrate it into your workflows.
+
+<CardGroup cols={2}>
+  <Card title="Plugin Development" icon="code" href="/development/plugin-development">
+    Build custom plugins to extend Hiero CLI functionality
+  </Card>
+  <Card title="Core API Reference" icon="book-open" href="/development/core-api">
+    Comprehensive reference for the Core API
+  </Card>
+  <Card title="Testing Guide" icon="flask" href="/development/testing">
+    Learn how to test your plugins and contributions
+  </Card>
+  <Card title="Contributing" icon="github" href="/development/contributing">
+    Contribute to Hiero CLI development
+  </Card>
+</CardGroup>
+
+## Need Help?
+
+<CardGroup cols={2}>
+  <Card title="GitHub Repository" icon="github" href="https://github.com/hiero-ledger/hiero-cli">
+    View source code, report issues, and contribute
+  </Card>
+  <Card title="API Reference" icon="terminal" href="/api/account">
+    Complete command reference and API documentation
+  </Card>
+</CardGroup>

@@ -1,0 +1,430 @@
+---
+title: State Management
+description: Understanding how Hiero CLI stores and manages persistent state
+---
+
+## Overview
+
+Hiero CLI uses a **namespaced state management system** to persist data across command executions. All state is stored in JSON files on disk, organized by namespace to prevent conflicts between plugins.
+
+## State Directory Location
+
+By default, state is stored in your home directory:
+
+```
+~/.hiero-cli/state/
+```
+
+<Info>
+The state directory is created automatically when you first run the CLI. You typically should not edit state files manually.
+</Info>
+
+### State Directory Structure
+
+```
+~/.hiero-cli/
+└── state/
+    ├── account-storage.json           # Account plugin state
+    ├── token-storage.json             # Token plugin state
+    ├── network-config-storage.json    # Network configuration
+    ├── kms-credentials-storage.json   # KMS credential metadata
+    ├── kms-secrets-local-storage.json # Local key storage (plaintext)
+    ├── kms-secrets-encrypted-storage.json # Encrypted key storage
+    └── my-plugin-data-storage.json    # Custom plugin state
+```
+
+Each plugin (or state namespace) uses its own JSON file inside this directory.
+
+## Namespace Isolation
+
+Plugins access state through **namespaces** to ensure data isolation:
+
+```typescript
+// Each plugin uses its own namespace
+api.state.set('account-storage', 'my-account', accountData);
+api.state.set('token-storage', 'my-token', tokenData);
+api.state.set('my-plugin-data', 'key1', customData);
+```
+
+<Warning>
+Always use descriptive, plugin-specific namespace names to prevent conflicts with other plugins.
+</Warning>
+
+### Namespace Naming Conventions
+
+- Use kebab-case: `my-plugin-data`
+- Include plugin name: `account-storage`, `token-storage`
+- Be descriptive: `network-config`, `kms-credentials`
+- Avoid generic names: `data`, `state`, `storage`
+
+## State Service Interface
+
+Plugins interact with state through the `StateService` interface. Here are the available methods:
+
+### Basic Operations
+
+```typescript
+// Get a value from a namespace
+const value = api.state.get<AccountData>('account-storage', 'my-account');
+// Returns: AccountData | undefined
+
+// Set a value in a namespace
+api.state.set('account-storage', 'my-account', {
+  accountId: '0.0.123456',
+  name: 'my-account',
+  keyRefId: 'kms-ref-abc123',
+});
+
+// Check if a key exists
+const exists = api.state.has('account-storage', 'my-account');
+// Returns: boolean
+
+// Delete a value
+api.state.delete('account-storage', 'my-account');
+```
+
+### List Operations
+
+```typescript
+// List all values in a namespace
+const accounts = api.state.list<AccountData>('account-storage');
+// Returns: AccountData[]
+
+// Get all keys in a namespace
+const keys = api.state.getKeys('account-storage');
+// Returns: string[]
+
+// Clear all values in a namespace
+api.state.clear('account-storage');
+```
+
+### Advanced Operations
+
+```typescript
+// Get all namespaces
+const namespaces = api.state.getNamespaces();
+// Returns: string[]
+
+// Get storage directory path
+const storageDir = api.state.getStorageDirectory();
+// Returns: '/home/user/.hiero-cli/state'
+
+// Check if state is initialized
+const isReady = api.state.isInitialized();
+// Returns: boolean
+```
+
+### Subscriptions
+
+Subscribe to state changes for reactive updates:
+
+```typescript
+// Subscribe to namespace changes
+const unsubscribe = api.state.subscribe<AccountData>(
+  'account-storage',
+  (accounts) => {
+    console.log('Accounts updated:', accounts);
+  }
+);
+
+// Later: unsubscribe to clean up
+unsubscribe();
+```
+
+See `src/core/services/state/state-service.interface.ts` for the complete interface.
+
+## State Persistence
+
+State is automatically persisted to disk when modified:
+
+### Write Flow
+
+1. Plugin calls `api.state.set(namespace, key, value)`
+2. State service updates in-memory store
+3. Change is written to `~/.hiero-cli/state/{namespace}-storage.json`
+4. File is saved with atomic write (tmp file + rename)
+
+### Read Flow
+
+1. Plugin calls `api.state.get(namespace, key)`
+2. State service checks in-memory store
+3. If not in memory, reads from `~/.hiero-cli/state/{namespace}-storage.json`
+4. Data is cached in memory for subsequent reads
+
+<Info>
+State files are lazy-loaded on first access and cached in memory for performance.
+</Info>
+
+## State Schemas
+
+Plugins can define state schemas for validation using Zod:
+
+```typescript
+import { z } from 'zod';
+import { zodToJsonSchema } from 'zod-to-json-schema';
+import { EntityIdSchema, IsoTimestampSchema } from '@/core/schemas/common-schemas';
+
+// Define Zod schema for runtime validation
+export const MyPluginDataSchema = z.object({
+  name: z.string().min(1, 'Name is required'),
+  accountId: EntityIdSchema,
+  createdAt: IsoTimestampSchema,
+});
+
+export type MyPluginData = z.infer<typeof MyPluginDataSchema>;
+
+// Convert to JSON Schema for documentation
+export const MY_PLUGIN_JSON_SCHEMA = zodToJsonSchema(MyPluginDataSchema);
+export const MY_PLUGIN_NAMESPACE = 'my-plugin-data';
+```
+
+<Note>
+Using Zod schemas provides both runtime validation and automatic TypeScript type inference.
+</Note>
+
+## Example: Account Storage
+
+The account plugin stores account data in the `account-storage` namespace:
+
+```json
+// ~/.hiero-cli/state/account-storage.json
+{
+  "my-testnet-account": {
+    "accountId": "0.0.123456",
+    "name": "my-testnet-account",
+    "keyRefId": "kms-ref-abc123",
+    "balance": "100000000000",
+    "createdAt": "2024-01-15T10:30:00Z"
+  },
+  "my-mainnet-account": {
+    "accountId": "0.0.789012",
+    "name": "my-mainnet-account",
+    "keyRefId": "kms-ref-def456",
+    "balance": "50000000000",
+    "createdAt": "2024-01-16T14:45:00Z"
+  }
+}
+```
+
+## Example: Network Configuration
+
+The network plugin stores configuration in the `network-config` namespace:
+
+```json
+// ~/.hiero-cli/state/network-config-storage.json
+{
+  "current": "testnet",
+  "testnetOperator": {
+    "accountId": "0.0.123456",
+    "keyRefId": "kms-ref-abc123"
+  },
+  "mainnetOperator": {
+    "accountId": "0.0.789012",
+    "keyRefId": "kms-ref-def456"
+  }
+}
+```
+
+## Example: Plugin State Management
+
+Here's how a plugin manages state:
+
+```typescript
+import { CommandHandlerArgs, CommandResult } from '@/core';
+import { MyPluginDataSchema } from './schema';
+
+export async function createHandler(
+  args: CommandHandlerArgs,
+): Promise<CommandResult> {
+  const { api, state } = args;
+  const { name } = args.args;
+
+  // Create data
+  const data = {
+    name,
+    accountId: '0.0.123456',
+    createdAt: new Date().toISOString(),
+  };
+
+  // Validate before storing
+  const validated = MyPluginDataSchema.parse(data);
+
+  // Store in state
+  state.set('my-plugin-data', name, validated);
+
+  return { result: validated };
+}
+
+export async function listHandler(
+  args: CommandHandlerArgs,
+): Promise<CommandResult> {
+  const { state } = args;
+
+  // List all items in namespace
+  const items = state.list<MyPluginData>('my-plugin-data');
+
+  return { result: { items } };
+}
+
+export async function getHandler(
+  args: CommandHandlerArgs,
+): Promise<CommandResult> {
+  const { state } = args;
+  const { name } = args.args;
+
+  // Get specific item
+  const item = state.get<MyPluginData>('my-plugin-data', name);
+
+  if (!item) {
+    throw new NotFoundError(`Item not found: ${name}`);
+  }
+
+  return { result: item };
+}
+
+export async function deleteHandler(
+  args: CommandHandlerArgs,
+): Promise<CommandResult> {
+  const { state } = args;
+  const { name } = args.args;
+
+  // Delete item
+  state.delete('my-plugin-data', name);
+
+  return { result: { deleted: name } };
+}
+```
+
+## State vs. Configuration
+
+Hiero CLI distinguishes between **state** and **configuration**:
+
+| Aspect | State | Configuration |
+|--------|-------|---------------|
+| **Purpose** | Store runtime data | Store CLI settings |
+| **Location** | `~/.hiero-cli/state/` | `~/.hiero-cli/config.json` |
+| **Examples** | Accounts, tokens, operators | Output format, log level, key manager |
+| **Mutability** | Frequently modified | Rarely modified |
+| **Namespace** | Yes (per-plugin) | No (global) |
+| **Service** | `StateService` | `ConfigService` |
+
+## Best Practices
+
+### 1. Use Descriptive Namespaces
+
+```typescript
+// Good: Clear, plugin-specific namespace
+api.state.set('my-plugin-accounts', key, data);
+
+// Bad: Generic namespace
+api.state.set('data', key, data);
+```
+
+### 2. Validate Data Before Storing
+
+```typescript
+import { MyDataSchema } from './schema';
+
+// Validate with Zod before storing
+const validated = MyDataSchema.parse(data);
+api.state.set('my-plugin-data', key, validated);
+```
+
+### 3. Handle Missing Data Gracefully
+
+```typescript
+// Check if data exists
+if (!api.state.has('my-plugin-data', key)) {
+  throw new NotFoundError(`Data not found: ${key}`);
+}
+
+const data = api.state.get('my-plugin-data', key);
+```
+
+### 4. Clean Up When Deleting
+
+```typescript
+// Delete related data when removing primary entity
+api.state.delete('my-plugin-accounts', accountName);
+api.state.delete('my-plugin-metadata', accountName);
+```
+
+### 5. Use Subscriptions for Reactive Updates
+
+```typescript
+// Subscribe to state changes for UI updates
+const unsubscribe = api.state.subscribe('my-plugin-data', (items) => {
+  // Update UI or trigger dependent operations
+  console.log(`${items.length} items in state`);
+});
+
+// Clean up subscriptions when done
+process.on('exit', unsubscribe);
+```
+
+## Debugging State
+
+You can inspect state files directly:
+
+### macOS / Linux
+
+```bash
+# View all state files
+ls -la ~/.hiero-cli/state/
+
+# View specific namespace
+cat ~/.hiero-cli/state/account-storage.json | jq '.'
+
+# Find all namespaces
+ls ~/.hiero-cli/state/ | sed 's/-storage.json//'
+```
+
+### Windows PowerShell
+
+```powershell
+# View all state files
+Get-ChildItem $env:USERPROFILE\.hiero-cli\state\
+
+# View specific namespace
+Get-Content $env:USERPROFILE\.hiero-cli\state\account-storage.json | ConvertFrom-Json | ConvertTo-Json -Depth 10
+```
+
+## Migration and Backup
+
+### Backing Up State
+
+```bash
+# Backup entire state directory
+cp -r ~/.hiero-cli/state/ ~/.hiero-cli/state-backup-$(date +%Y%m%d)/
+
+# Backup specific namespace
+cp ~/.hiero-cli/state/account-storage.json ~/account-storage-backup.json
+```
+
+### Restoring State
+
+```bash
+# Restore from backup
+cp -r ~/.hiero-cli/state-backup-20240115/ ~/.hiero-cli/state/
+
+# Restore specific namespace
+cp ~/account-storage-backup.json ~/.hiero-cli/state/account-storage.json
+```
+
+<Warning>
+Be careful when manually editing state files. Always backup before making changes.
+</Warning>
+
+## Next Steps
+
+<Card title="Plugin Architecture" icon="puzzle-piece" href="/concepts/plugin-architecture">
+  Learn how plugins use state for data persistence
+</Card>
+
+<Card title="Key Management" icon="key" href="/concepts/key-management">
+  Understand how private keys are stored securely
+</Card>
+
+<Card title="Networks" icon="network-wired" href="/concepts/networks">
+  See how network configuration is persisted in state
+</Card>

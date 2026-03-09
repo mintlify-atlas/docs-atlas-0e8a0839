@@ -1,0 +1,507 @@
+---
+title: Working with Topics
+description: Guide to creating topics and submitting messages to Hedera Consensus Service
+---
+
+This guide covers the Hedera Consensus Service (HCS), which provides decentralized, verifiable timestamps and ordering for messages. Learn how to create topics, submit messages, and query message history.
+
+## Prerequisites
+
+- Hiero CLI installed and configured
+- Operator account with at least 1 HBAR
+- Basic understanding of consensus and message ordering
+
+## Understanding Topics
+
+Hedera Consensus Service (HCS) topics provide:
+
+- **Immutable ordering**: Messages receive consensus timestamps
+- **Decentralized verification**: Consensus provided by Hedera mainnet nodes
+- **High throughput**: Up to 10,000 messages per second per topic
+- **Flexible access control**: Optional submit and admin keys
+
+## Creating Your First Topic
+
+<Steps>
+  <Step title="Create a public topic">
+    Create a topic without keys (anyone can submit messages):
+
+    ```bash
+    hcli topic create --name public-announcements
+    ```
+
+    **Expected output:**
+    ```
+    ✅ Topic created successfully: 0.0.345678
+       Name: public-announcements
+       Network: testnet
+       Transaction ID: 0.0.123456@1700000000.123456789
+    ```
+
+    <Tip>
+      Public topics (without submit keys) allow anyone to submit messages. This is useful for open announcements or public logs.
+    </Tip>
+  </Step>
+
+  <Step title="Create a topic with memo">
+    Add a description to your topic:
+
+    ```bash
+    hcli topic create \
+      --name product-updates \
+      --memo "Weekly product update announcements"
+    ```
+  </Step>
+
+  <Step title="Verify topic creation">
+    List your topics:
+
+    ```bash
+    hcli topic list
+    ```
+
+    **Expected output:**
+    ```
+    📋 Topics stored in CLI state:
+
+    Topic Name              Topic ID       Memo                    Network
+    ──────────────────────────────────────────────────────────
+    public-announcements    0.0.345678     -                       testnet
+    product-updates         0.0.345679     Weekly product...       testnet
+    
+    Total topics: 2
+    ```
+  </Step>
+</Steps>
+
+## Creating Private Topics
+
+Restrict message submission with a submit key:
+
+<Steps>
+  <Step title="Create a topic with submit key">
+    ```bash
+    hcli topic create \
+      --name private-logs \
+      --memo "Application audit logs" \
+      --submit-key alice
+    ```
+
+    **Expected output:**
+    ```
+    ✅ Topic created successfully: 0.0.345680
+       Name: private-logs
+       Memo: Application audit logs
+       Submit Key: alice
+       Network: testnet
+       Transaction ID: 0.0.123456@1700000000.123456789
+    ```
+  </Step>
+
+  <Step title="Create with admin and submit keys">
+    For full control over topic management:
+
+    ```bash
+    hcli topic create \
+      --name managed-topic \
+      --memo "Managed communications" \
+      --admin-key alice \
+      --submit-key bob
+    ```
+
+    <Tip>
+      - **Admin key**: Can update topic properties (memo, keys)
+      - **Submit key**: Required to submit messages to the topic
+    </Tip>
+  </Step>
+</Steps>
+
+## Submitting Messages
+
+<Steps>
+  <Step title="Submit to a public topic">
+    Send a message to a public topic:
+
+    ```bash
+    hcli topic submit-message \
+      --topic public-announcements \
+      --message "System maintenance scheduled for Sunday"
+    ```
+
+    **Expected output:**
+    ```
+    ✅ Message submitted successfully!
+       Topic: public-announcements (0.0.345678)
+       Sequence Number: 1
+       Transaction ID: 0.0.123456@1700000000.123456789
+    ```
+  </Step>
+
+  <Step title="Submit to a private topic">
+    For topics with submit keys, the key must be available:
+
+    ```bash
+    hcli topic submit-message \
+      --topic private-logs \
+      --message '{"level":"info","event":"user_login","userId":"12345"}'
+    ```
+
+    <Warning>
+      You must have access to the submit key account to send messages to private topics.
+    </Warning>
+  </Step>
+
+  <Step title="Submit using topic ID">
+    Reference topics by ID instead of name:
+
+    ```bash
+    hcli topic submit-message \
+      --topic 0.0.345678 \
+      --message "Using topic ID directly"
+    ```
+  </Step>
+</Steps>
+
+## Submitting Structured Data
+
+### JSON Messages
+
+```bash
+hcli topic submit-message \
+  --topic application-events \
+  --message '{"timestamp":"2026-03-09T10:30:00Z","event":"payment_completed","amount":100}'
+```
+
+### Multi-line Messages
+
+```bash
+hcli topic submit-message \
+  --topic release-notes \
+  --message "Version 2.0.0 Release Notes:
+- Added new feature X
+- Fixed bug in component Y
+- Improved performance by 50%"
+```
+
+## Querying Messages
+
+<Steps>
+  <Step title="Get a specific message by sequence number">
+    ```bash
+    hcli topic find-message \
+      --topic public-announcements \
+      --sequence-eq 1
+    ```
+
+    **Expected output:**
+    ```
+    📝 Messages from topic: public-announcements (0.0.345678)
+
+    Sequence: 1
+    Timestamp: 2026-03-09T10:30:00.123Z
+    Message: System maintenance scheduled for Sunday
+    ```
+  </Step>
+
+  <Step title="Get messages after a sequence number">
+    ```bash
+    hcli topic find-message \
+      --topic public-announcements \
+      --sequence-gt 5
+    ```
+
+    This returns all messages with sequence numbers greater than 5.
+  </Step>
+
+  <Step title="Get messages in a range">
+    ```bash
+    # Get messages from sequence 10 to 20
+    hcli topic find-message \
+      --topic public-announcements \
+      --sequence-gte 10 \
+      --sequence-lte 20
+    ```
+  </Step>
+</Steps>
+
+## Query Filters
+
+Available filters for message queries:
+
+- `--sequence-eq` (`-e`): Exact sequence number
+- `--sequence-gt` (`-g`): Greater than sequence number
+- `--sequence-gte` (`-G`): Greater than or equal to
+- `--sequence-lt` (`-l`): Less than sequence number
+- `--sequence-lte` (`-L`): Less than or equal to
+
+### Examples
+
+```bash
+# Get latest 10 messages (assuming sequence 100 is latest)
+hcli topic find-message --topic my-topic --sequence-gt 90
+
+# Get first message
+hcli topic find-message --topic my-topic --sequence-eq 1
+
+# Get messages before sequence 50
+hcli topic find-message --topic my-topic --sequence-lt 50
+```
+
+## Real-World Example: Event Logging System
+
+From the CLI test suite:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Setup
+hcli network use --global testnet
+hcli network set-operator --operator "${OPERATOR}" --network testnet
+
+# Create accounts
+echo "Creating accounts..."
+hcli account create --name alice --balance 1.0
+hcli account create --name bob --balance 1.0
+hcli account create --name charlie --balance 1.0
+
+# Create public topic for event logging
+echo "Creating event topic..."
+hcli topic create --name public-events
+
+# Wait for topic creation
+sleep 3
+
+# Create tokens and log events
+for account in alice bob charlie; do
+  token_name="${account}-token"
+  echo "Creating token for ${account}..."
+  
+  hcli token create-ft \
+    --name "${token_name}" \
+    --token-name "${account} TOKEN" \
+    --symbol "TT" \
+    --treasury "${account}" \
+    --initial-supply 300
+  
+  # Log token creation event
+  hcli topic submit-message \
+    --topic public-events \
+    --message "Token created: ${token_name} for account ${account}"
+done
+
+# Perform token transfers and log them
+echo "Transferring tokens and logging..."
+hcli token associate --token alice-token --account bob
+hcli token transfer-ft \
+  --token alice-token \
+  --from alice \
+  --to bob \
+  --amount 100
+
+hcli topic submit-message \
+  --topic public-events \
+  --message "Transfer: 100 alice-token from alice to bob"
+
+# Query all events
+echo "\nAll logged events:"
+hcli topic find-message --topic public-events --sequence-gt 0
+
+echo "Event logging complete!"
+```
+
+## Use Cases
+
+### Application Audit Logs
+
+```bash
+# Create audit log topic
+hcli topic create --name audit-logs --submit-key admin
+
+# Log events
+hcli topic submit-message \
+  --topic audit-logs \
+  --message '{"timestamp":"2026-03-09T10:30:00Z","action":"user_created","userId":"12345","admin":"alice"}'
+
+hcli topic submit-message \
+  --topic audit-logs \
+  --message '{"timestamp":"2026-03-09T10:35:00Z","action":"permission_granted","userId":"12345","permission":"admin"}'
+```
+
+### Public Announcements
+
+```bash
+# Create announcement topic
+hcli topic create --name announcements --memo "Company announcements"
+
+# Post announcements
+hcli topic submit-message \
+  --topic announcements \
+  --message "Q1 2026 financial results now available"
+
+hcli topic submit-message \
+  --topic announcements \
+  --message "New product launch: March 15, 2026"
+```
+
+### IoT Sensor Data
+
+```bash
+# Create sensor data topic
+hcli topic create --name iot-sensors --memo "Temperature sensor readings"
+
+# Submit sensor data
+hcli topic submit-message \
+  --topic iot-sensors \
+  --message '{"sensorId":"temp-01","value":22.5,"unit":"celsius","timestamp":"2026-03-09T10:30:00Z"}'
+
+hcli topic submit-message \
+  --topic iot-sensors \
+  --message '{"sensorId":"temp-02","value":23.1,"unit":"celsius","timestamp":"2026-03-09T10:30:05Z"}'
+```
+
+### Supply Chain Tracking
+
+```bash
+# Create supply chain topic
+hcli topic create \
+  --name supply-chain \
+  --memo "Product shipment tracking" \
+  --submit-key logistics-admin
+
+# Track shipments
+hcli topic submit-message \
+  --topic supply-chain \
+  --message '{"shipmentId":"SHP-12345","status":"dispatched","location":"warehouse","timestamp":"2026-03-09T08:00:00Z"}'
+
+hcli topic submit-message \
+  --topic supply-chain \
+  --message '{"shipmentId":"SHP-12345","status":"in_transit","location":"distribution_center","timestamp":"2026-03-09T12:00:00Z"}'
+```
+
+## Topic Management
+
+### Listing Topics by Network
+
+```bash
+# List all topics
+hcli topic list
+
+# List topics on specific network
+hcli topic list --network testnet
+hcli topic list --network mainnet
+```
+
+### Using Raw Private Keys
+
+For submit or admin keys, you can provide raw private keys:
+
+```bash
+# Create topic with raw private key
+hcli topic create \
+  --name secure-topic \
+  --admin-key 302e020100300506032b657004220420... \
+  --submit-key 302e020100300506032b657004220420...
+```
+
+<Tip>
+  Private keys are automatically imported into the key manager and referenced by keyRefId.
+</Tip>
+
+## Message Limits and Costs
+
+- **Message size limit**: 1024 bytes (1 KB) per message
+- **Throughput**: Up to 10,000 messages per second per topic
+- **Cost**: ~$0.0001 USD per message (varies by network load)
+
+### Cost Estimate
+
+```bash
+# Topic creation: ~0.01 HBAR
+# Message submission: ~0.001 HBAR per message
+# Message queries: Free (Mirror Node)
+```
+
+## Using JSON Output
+
+```bash
+# Submit message and capture output
+hcli topic submit-message \
+  --topic my-topic \
+  --message "Test message" \
+  --format json
+```
+
+**JSON output:**
+```json
+{
+  "topicId": "0.0.345678",
+  "sequenceNumber": "15",
+  "transactionId": "0.0.123456@1700000000.123456789",
+  "network": "testnet"
+}
+```
+
+## Best Practices
+
+1. **Use descriptive names and memos**
+   ```bash
+   hcli topic create --name app-events --memo "Application event logging for production"
+   ```
+
+2. **Structure messages as JSON for easy parsing**
+   ```bash
+   hcli topic submit-message --topic logs --message '{"level":"info","msg":"User login"}'
+   ```
+
+3. **Use submit keys for sensitive topics**
+   ```bash
+   hcli topic create --name private-data --submit-key admin
+   ```
+
+4. **Keep messages under 1 KB**
+   ```bash
+   # If message is large, split or reference external storage
+   hcli topic submit-message --topic docs --message '{"docId":"12345","url":"https://..."}'
+   ```
+
+5. **Query efficiently with sequence filters**
+   ```bash
+   # Get only recent messages
+   hcli topic find-message --topic logs --sequence-gt 1000
+   ```
+
+## Troubleshooting
+
+### Unauthorized Submit Error
+
+```
+Error: UNAUTHORIZED - Submit key required
+```
+
+**Solution:** Ensure you have access to the submit key account.
+
+### Message Too Large
+
+```
+Error: MESSAGE_SIZE_TOO_LARGE
+```
+
+**Solution:** Keep messages under 1024 bytes. Consider:
+- Compressing JSON (remove whitespace)
+- Storing large data off-chain and submitting references
+- Splitting into multiple messages
+
+### Topic Not Found
+
+```
+Error: Topic not found in state
+```
+
+**Solution:** Use the full topic ID: `hcli topic submit-message --topic 0.0.345678`
+
+## Next Steps
+
+- [Integrate topics in CI/CD pipelines](/guides/ci-cd-integration)
+- [Use topics with localnet for testing](/guides/using-localnet)
+- [Build event-driven applications](/guides/creating-accounts)

@@ -1,0 +1,268 @@
+---
+title: 'Account Commands'
+description: 'Complete API reference for Hiero CLI account management commands'
+---
+
+# Account Commands
+
+The Account plugin provides commands for managing Hedera accounts in the Hiero CLI.
+
+## account create
+
+Create a new Hedera account with specified balance and settings.
+
+```bash
+hiero account create [options]
+```
+
+### Parameters
+
+<ParamField path="balance" type="string" required>
+  Initial HBAR balance. Default: display units. Add "t" for base units.
+  
+  **Short flag:** `-b`
+  
+  **Example:** `"10"` = 10 HBAR, `"1000t"` = 1000 tinybars
+</ParamField>
+
+<ParamField path="auto-associations" type="number">
+  The maximum number of automatic association tokens allowed.
+  
+  **Short flag:** `-a`
+  
+  **Default:** `0`
+</ParamField>
+
+<ParamField path="name" type="string">
+  Alias of the created account to be used.
+  
+  **Short flag:** `-n`
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted` (defaults to config setting).
+  
+  **Short flag:** `-k`
+</ParamField>
+
+<ParamField path="key-type" type="string">
+  Key type for the account. Options: `ecdsa`, `ed25519`. Default: `ecdsa`. Mutually exclusive with `--key`.
+  
+  **Short flag:** `-t`
+</ParamField>
+
+<ParamField path="key" type="string">
+  Existing key for the new account (ecdsa/ed25519 private or public key, key reference `kr_xxx`, or alias name). Mutually exclusive with `--key-type`.
+  
+  **Short flag:** `-K`
+</ParamField>
+
+### Response Schema
+
+```json
+{
+  "accountId": "0.0.12345",
+  "name": "my-account",
+  "type": "ecdsa",
+  "network": "testnet",
+  "transactionId": "0.0.12345@1234567890.123456789",
+  "evmAddress": "0x1234567890abcdef1234567890abcdef12345678",
+  "publicKey": "0x..."
+}
+```
+
+### Example
+
+```bash
+hiero account create -b 10 -n myaccount -a 5
+```
+
+---
+
+## account balance
+
+Retrieve the balance for an account ID or name.
+
+```bash
+hiero account balance [options]
+```
+
+### Parameters
+
+<ParamField path="account" type="string" required>
+  Account ID or alias of the account present in state.
+  
+  **Short flag:** `-a`
+</ParamField>
+
+<ParamField path="hbar-only" type="boolean">
+  Show only HBAR balance.
+  
+  **Short flag:** `-H`
+  
+  **Default:** `false`
+</ParamField>
+
+<ParamField path="token" type="string">
+  Token ID or token name.
+  
+  **Short flag:** `-t`
+</ParamField>
+
+<ParamField path="raw" type="boolean">
+  Display balances in raw units (tinybars for HBAR, base units for tokens).
+  
+  **Short flag:** `-r`
+  
+  **Default:** `false`
+</ParamField>
+
+### Example
+
+```bash
+hiero account balance -a myaccount
+hiero account balance -a 0.0.12345 --hbar-only
+hiero account balance -a myaccount -t mytoken --raw
+```
+
+---
+
+## account list
+
+List all accounts stored in the address book.
+
+```bash
+hiero account list [options]
+```
+
+### Parameters
+
+<ParamField path="private" type="boolean">
+  Include private keys reference ID in listing.
+  
+  **Short flag:** `-p`
+  
+  **Default:** `false`
+</ParamField>
+
+### Example
+
+```bash
+hiero account list
+hiero account list -p
+```
+
+---
+
+## account import
+
+Import an existing account into the CLI tool. Provide accountId:privateKey format.
+
+```bash
+hiero account import [options]
+```
+
+### Parameters
+
+<ParamField path="key" type="string" required>
+  Private key in `accountId:privateKey` format (e.g., `"0.0.123456:abc123..."`).
+  
+  **Short flag:** `-K`
+</ParamField>
+
+<ParamField path="name" type="string">
+  Name of the account to be used.
+  
+  **Short flag:** `-n`
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted` (defaults to config setting).
+  
+  **Short flag:** `-k`
+</ParamField>
+
+### Example
+
+```bash
+hiero account import -K "0.0.12345:302e020100300506032b657004220420abc123..." -n imported-account
+```
+
+---
+
+## account view
+
+View detailed information about an account.
+
+```bash
+hiero account view [options]
+```
+
+### Parameters
+
+<ParamField path="account" type="string" required>
+  Account ID or alias of the account present in state.
+  
+  **Short flag:** `-a`
+</ParamField>
+
+### Example
+
+```bash
+hiero account view -a myaccount
+hiero account view -a 0.0.12345
+```
+
+---
+
+## account delete
+
+Delete an account from state. Specify account by name or account ID.
+
+```bash
+hiero account delete [options]
+```
+
+### Parameters
+
+<ParamField path="account" type="string" required>
+  Account ID or alias of the account present in state.
+  
+  **Short flag:** `-a`
+</ParamField>
+
+### Confirmation
+
+This command requires confirmation. You will be prompted:
+```
+Are you sure you want to delete account {{account}}? This action cannot be undone.
+```
+
+### Example
+
+```bash
+hiero account delete -a myaccount
+```
+
+---
+
+## account clear
+
+Remove all account information from the address book.
+
+```bash
+hiero account clear
+```
+
+### Confirmation
+
+This command requires confirmation. You will be prompted:
+```
+Are you sure you want to remove ALL accounts from the address book? This action cannot be undone.
+```
+
+### Example
+
+```bash
+hiero account clear
+```

@@ -1,0 +1,135 @@
+---
+title: 'HBAR Commands'
+description: 'Complete API reference for Hiero CLI HBAR transfer commands'
+---
+
+# HBAR Commands
+
+The HBAR plugin provides commands for transferring HBAR (tinybars) between accounts on the Hedera network.
+
+## hbar transfer
+
+Transfer HBAR (tinybars) from one account to another.
+
+```bash
+hiero hbar transfer [options]
+```
+
+### Parameters
+
+<ParamField path="amount" type="string" required>
+  Amount to transfer. Default: display units. Add "t" for base units.
+  
+  **Short flag:** `-a`
+  
+  **Example:** `"1"` = 1 HBAR, `"100t"` = 100 tinybar
+</ParamField>
+
+<ParamField path="to" type="string" required>
+  Account ID or name to transfer to.
+  
+  **Short flag:** `-t`
+</ParamField>
+
+<ParamField path="from" type="string">
+  Account to transfer from. Format as `accountId:privateKey` pair, key reference or account name to transfer from. Defaults to operator.
+  
+  **Short flag:** `-f`
+</ParamField>
+
+<ParamField path="memo" type="string">
+  Memo for the transfer.
+  
+  **Short flag:** `-m`
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted` (defaults to config setting).
+  
+  **Short flag:** `-k`
+</ParamField>
+
+### Response Schema
+
+```json
+{
+  "transactionId": "0.0.1234@1234567890.123456789",
+  "fromAccountId": "0.0.1234",
+  "toAccountId": "0.0.5678",
+  "amountTinybar": "100000000",
+  "network": "testnet",
+  "memo": "Payment for services",
+  "status": "SUCCESS"
+}
+```
+
+### Response Fields
+
+<ParamField path="transactionId" type="string">
+  The transaction ID of the HBAR transfer.
+</ParamField>
+
+<ParamField path="fromAccountId" type="string">
+  The account ID that sent the HBAR.
+</ParamField>
+
+<ParamField path="toAccountId" type="string">
+  The account ID that received the HBAR.
+</ParamField>
+
+<ParamField path="amountTinybar" type="string">
+  The amount transferred in tinybars (1 HBAR = 100,000,000 tinybars).
+</ParamField>
+
+<ParamField path="network" type="string">
+  The Hedera network used (mainnet, testnet, or previewnet).
+</ParamField>
+
+<ParamField path="memo" type="string">
+  Optional memo attached to the transfer.
+</ParamField>
+
+<ParamField path="status" type="string">
+  Transaction status if available.
+</ParamField>
+
+### Examples
+
+#### Transfer 10 HBAR
+
+```bash
+hiero hbar transfer -a 10 -t 0.0.12345
+```
+
+#### Transfer 1000 tinybars with memo
+
+```bash
+hiero hbar transfer -a 1000t -t recipient -m "Payment"
+```
+
+#### Transfer from specific account
+
+```bash
+hiero hbar transfer -f sender -t recipient -a 5
+```
+
+#### Transfer using account alias
+
+```bash
+hiero hbar transfer -a 10 -t myaccount -m "Monthly payment"
+```
+
+### Unit Conversion
+
+The `amount` parameter supports two unit formats:
+
+- **Display units (HBAR)**: Default format. Example: `"10"` = 10 HBAR
+- **Base units (tinybars)**: Append "t" to use tinybars. Example: `"100000000t"` = 1 HBAR
+
+**Conversion:** 1 HBAR = 100,000,000 tinybars
+
+### Notes
+
+- If `--from` is not specified, the transfer will be sent from the configured operator account
+- Account IDs can be provided in Hedera format (`0.0.12345`) or using locally stored aliases
+- The transaction ID format is `accountId@seconds.nanoseconds`

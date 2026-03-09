@@ -1,0 +1,267 @@
+---
+title: 'Contract Commands'
+description: 'Complete API reference for Hiero CLI smart contract management commands'
+---
+
+# Contract Commands
+
+The Contract plugin provides commands for compiling, deploying, and managing smart contracts on the Hedera network.
+
+## contract create
+
+Create a smart contract by compiling, deploying, and verifying the contract definition.
+
+```bash
+hiero contract create [options]
+```
+
+### Parameters
+
+<ParamField path="name" type="string" required>
+  Smart contract name represented in the state.
+  
+  **Short flag:** `-n`
+</ParamField>
+
+<ParamField path="file" type="string">
+  Smart contract definition file path (absolute or relative) to a Solidity file. Mutually exclusive with `--default`.
+  
+  **Short flag:** `-f`
+</ParamField>
+
+<ParamField path="default" type="string">
+  Use built-in contract template: `erc20` or `erc721`. Mutually exclusive with `--file`.
+  
+  **Short flag:** `-d`
+</ParamField>
+
+<ParamField path="base-path" type="string">
+  Base path to the smart contract file directory. Defaults to current directory.
+  
+  **Short flag:** `-b`
+</ParamField>
+
+<ParamField path="gas" type="number">
+  Gas for smart contract creation.
+  
+  **Short flag:** `-g`
+  
+  **Default:** `2000000`
+</ParamField>
+
+<ParamField path="admin-key" type="string">
+  Smart contract admin key as account ID with private key in `{accountId}:{private_key}` format, account public key in `{ed25519|ecdsa}:public:{public-key}` format, account private key in `{ed25519|ecdsa}:private:{private-key}` format, account ID, account name/alias or account key reference.
+  
+  **Short flag:** `-a`
+</ParamField>
+
+<ParamField path="memo" type="string">
+  Smart contract memo.
+  
+  **Short flag:** `-m`
+</ParamField>
+
+<ParamField path="solidity-version" type="string">
+  Solidity compiler version.
+  
+  **Short flag:** `-v`
+</ParamField>
+
+<ParamField path="constructor-parameter" type="repeatable">
+  Repeatable parameter to be set for smart contract constructor. Can be specified multiple times.
+  
+  **Short flag:** `-c`
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted` (defaults to config setting).
+  
+  **Short flag:** `-k`
+</ParamField>
+
+### Response Schema
+
+```json
+{
+  "contractId": "0.0.12345",
+  "contractName": "MyContract",
+  "contractEvmAddress": "0x1234567890abcdef1234567890abcdef12345678",
+  "alias": "mycontract",
+  "network": "testnet",
+  "transactionId": "0.0.1234@1234567890.123456789",
+  "adminPublicKey": "0x...",
+  "verified": true
+}
+```
+
+### Response Fields
+
+<ParamField path="contractId" type="string">
+  The Hedera contract ID assigned to the deployed contract.
+</ParamField>
+
+<ParamField path="contractName" type="string">
+  The name of the contract.
+</ParamField>
+
+<ParamField path="contractEvmAddress" type="string">
+  The EVM address of the contract.
+</ParamField>
+
+<ParamField path="alias" type="string">
+  Optional alias for the contract.
+</ParamField>
+
+<ParamField path="network" type="string">
+  The Hedera network used (mainnet, testnet, or previewnet).
+</ParamField>
+
+<ParamField path="transactionId" type="string">
+  The transaction ID of the contract creation.
+</ParamField>
+
+<ParamField path="adminPublicKey" type="string">
+  The admin public key if one was set.
+</ParamField>
+
+<ParamField path="verified" type="boolean">
+  Whether the contract is verified on Hashscan.
+</ParamField>
+
+### Examples
+
+#### Create contract from file
+
+```bash
+hiero contract create -n MyContract -f ./contracts/MyContract.sol
+```
+
+#### Create ERC20 contract from template
+
+```bash
+hiero contract create -n MyToken -d erc20
+```
+
+#### Create ERC721 contract from template
+
+```bash
+hiero contract create -n MyNFT -d erc721
+```
+
+#### Create contract with constructor parameters
+
+```bash
+hiero contract create -n MyContract -f ./Contract.sol -c "param1" -c "param2"
+```
+
+#### Create contract with custom gas and admin key
+
+```bash
+hiero contract create -n MyContract -f ./Contract.sol -g 3000000 -a myaccount
+```
+
+---
+
+## contract list
+
+List all smart contracts stored in the state.
+
+```bash
+hiero contract list
+```
+
+### Example
+
+```bash
+hiero contract list
+```
+
+---
+
+## contract import
+
+Import an existing contract from the Hedera network by contract ID or EVM address.
+
+```bash
+hiero contract import [options]
+```
+
+### Parameters
+
+<ParamField path="contract" type="string" required>
+  Contract ID (`0.0.xxx`) or EVM address (`0x...`) to import from Hedera network.
+  
+  **Short flag:** `-c`
+</ParamField>
+
+<ParamField path="alias" type="string">
+  Optional alias for the imported contract.
+  
+  **Short flag:** `-a`
+</ParamField>
+
+<ParamField path="name" type="string">
+  Optional name of the imported contract.
+  
+  **Short flag:** `-n`
+</ParamField>
+
+<ParamField path="verified" type="boolean">
+  Whether the contract is verified on Hashscan.
+  
+  **Short flag:** `-v`
+  
+  **Default:** `false`
+</ParamField>
+
+### Examples
+
+#### Import by contract ID
+
+```bash
+hiero contract import -c 0.0.12345 -n ImportedContract
+```
+
+#### Import by EVM address
+
+```bash
+hiero contract import -c 0x1234567890abcdef1234567890abcdef12345678 -a mycontract
+```
+
+#### Import verified contract
+
+```bash
+hiero contract import -c 0.0.12345 -n VerifiedContract -v
+```
+
+---
+
+## contract delete
+
+Remove contract information from state by contract ID or alias.
+
+```bash
+hiero contract delete [options]
+```
+
+### Parameters
+
+<ParamField path="contract" type="string" required>
+  Contract ID (`0.0.xxx`) or alias to delete from state.
+  
+  **Short flag:** `-c`
+</ParamField>
+
+### Example
+
+```bash
+hiero contract delete -c mycontract
+hiero contract delete -c 0.0.12345
+```
+
+### Notes
+
+- The `--file` and `--default` options are mutually exclusive. You must specify one or the other when creating a contract.
+- Built-in templates (`erc20` and `erc721`) provide standard implementations for token contracts.
+- The `--constructor-parameter` flag can be used multiple times to pass multiple parameters to the contract constructor.
+- Contract verification on Hashscan happens automatically during creation when possible.

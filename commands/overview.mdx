@@ -1,0 +1,327 @@
+---
+title: "Command Structure"
+description: "Understanding how Hiero CLI commands work, command structure, and the help system"
+---
+
+## Introduction
+
+The Hiero CLI (`hcli`) uses a plugin-based architecture where each plugin provides a set of related commands. All commands follow a consistent structure and support global flags that can be used across any command.
+
+## Command Structure
+
+Commands in Hiero CLI follow this general pattern:
+
+```bash
+hcli [global-flags] <plugin> <command> [options]
+```
+
+### Components
+
+- **`hcli`** - The CLI executable name
+- **`[global-flags]`** - Optional flags that work with any command (e.g., `--network`, `--payer`, `--format`, `--confirm`)
+- **`<plugin>`** - The plugin name that provides the command (e.g., `account`, `token`, `hbar`, `network`)
+- **`<command>`** - The specific command to execute (e.g., `create`, `transfer`, `balance`)
+- **`[options]`** - Command-specific options and flags
+
+### Examples
+
+```bash
+# Basic command structure
+hcli account balance --account 0.0.123456
+
+# With global flags
+hcli --network mainnet account balance --account 0.0.123456
+
+# Multiple global flags
+hcli --network mainnet --format json account balance --account 0.0.123456
+
+# Global flags can be placed before the plugin name
+hcli --network testnet --payer myaccount hbar transfer --to 0.0.789012 --amount 10
+```
+
+## Available Plugins
+
+The CLI includes several default plugins that are automatically loaded:
+
+- **account** - Create, import, manage accounts, and view balances
+- **token** - Create, view, associate, and transfer fungible and non-fungible tokens
+- **network** - Switch networks, manage operator credentials, and check network health
+- **hbar** - Transfer HBAR between accounts
+- **credentials** - Manage operator credentials and keys
+- **topic** - Create topics and manage topic messages
+- **config** - Inspect and update CLI configuration values
+- **contract** - Compile, deploy, and verify Solidity smart contracts
+- **contract-erc20** - Call ERC-20 token contract functions
+- **contract-erc721** - Call ERC-721 (NFT) contract functions
+- **plugin-management** - Add, remove, enable/disable, and inspect plugins
+
+## Help System
+
+The Hiero CLI provides comprehensive help at multiple levels.
+
+### Global Help
+
+View all available plugins and global flags:
+
+```bash
+hcli --help
+```
+
+Output includes:
+- CLI version
+- Description
+- Usage pattern
+- List of available commands (plugins)
+- Global options
+
+### Plugin Help
+
+View all commands available in a specific plugin:
+
+```bash
+hcli account --help
+```
+
+Shows:
+- Plugin description
+- List of commands in that plugin
+- Global options (inherited)
+
+### Command Help
+
+View detailed help for a specific command:
+
+```bash
+hcli account create --help
+```
+
+Displays:
+- Command description
+- Usage pattern
+- Required and optional parameters
+- Default values
+- Examples
+- Global options
+
+### Help on Error
+
+When you run a command with invalid syntax or missing required options, the CLI automatically suggests using `--help`:
+
+```bash
+$ hcli account create
+error: required option '-b, --balance <balance>' not specified
+use --help for available options
+```
+
+<Note>
+In JSON output mode (`--format json`), help after error is suppressed to maintain clean JSON output for script consumption.
+</Note>
+
+## Option Types
+
+Commands support several types of options:
+
+### Boolean Flags
+
+Flags that enable or disable a feature:
+
+```bash
+# Enable private key display in account listing
+hcli account list --private
+
+# Show only HBAR balance
+hcli account balance --account 0.0.123456 --hbar-only
+```
+
+### String Options
+
+Options that require a string value:
+
+```bash
+# Specify account name
+hcli account create --balance 10 --name myaccount
+
+# Specify token symbol
+hcli token create-ft --name "My Token" --symbol MTK
+```
+
+### Number Options
+
+Options that require a numeric value:
+
+```bash
+# Set auto-associations for account
+hcli account create --balance 10 --auto-associations 5
+
+# Set token decimals
+hcli token create-ft --name "My Token" --symbol MTK --decimals 2
+```
+
+### Short and Long Forms
+
+Most options support both short (`-x`) and long (`--option-name`) forms:
+
+```bash
+# Short form
+hcli account balance -a 0.0.123456
+
+# Long form (recommended for scripts)
+hcli account balance --account 0.0.123456
+
+# Network flag short form
+hcli -N mainnet account balance --account 0.0.123456
+
+# Network flag long form
+hcli --network mainnet account balance --account 0.0.123456
+```
+
+<Tip>
+Use long-form options in scripts and documentation for better readability. Short forms are convenient for interactive use.
+</Tip>
+
+## Command Exit Codes
+
+The CLI uses standard exit codes to indicate success or failure:
+
+- **0** - Command executed successfully
+- **1** - Command failed due to an error
+
+This makes it easy to use Hiero CLI in scripts and automation:
+
+```bash
+#!/bin/bash
+
+hcli account balance --account 0.0.123456
+
+if [ $? -eq 0 ]; then
+  echo "Balance check successful"
+else
+  echo "Balance check failed"
+  exit 1
+fi
+```
+
+## Command Confirmation
+
+Some destructive commands require confirmation before execution:
+
+```bash
+# This command will prompt for confirmation
+hcli account clear
+
+# Prompt:
+# Are you sure you want to remove ALL accounts from the address book? 
+# This action cannot be undone. (y/N)
+```
+
+Commands that require confirmation:
+- `account clear` - Removes all accounts
+- `account delete` - Deletes a specific account
+- Other destructive operations
+
+You can skip confirmation prompts using the `--confirm` global flag. See [Global Flags](/commands/global-flags) for details.
+
+## Output Formats
+
+All commands support two output formats:
+
+### Human-Readable Format (Default)
+
+Formatted output designed for terminal viewing:
+
+```bash
+hcli account balance --account 0.0.123456
+```
+
+Output:
+```
+Account Balance
+===============
+
+Account ID: 0.0.123456
+HBAR Balance: 100.50 ℏ
+
+Token Balances:
+- TokenA (0.0.234567): 1,000.00 tokens
+- TokenB (0.0.345678): 500.00 tokens
+```
+
+### JSON Format
+
+Machine-readable output for scripting and automation:
+
+```bash
+hcli --format json account balance --account 0.0.123456
+```
+
+Output:
+```json
+{
+  "accountId": "0.0.123456",
+  "hbarBalance": "100.50",
+  "tokenBalances": [
+    {
+      "tokenId": "0.0.234567",
+      "tokenName": "TokenA",
+      "balance": "1000.00"
+    },
+    {
+      "tokenId": "0.0.345678",
+      "tokenName": "TokenB",
+      "balance": "500.00"
+    }
+  ]
+}
+```
+
+See [Global Flags](/commands/global-flags) for more details on the `--format` flag.
+
+## Best Practices
+
+### Use Long-Form Options in Scripts
+
+```bash
+# Good: Clear and readable
+hcli account create --balance 10 --name myaccount --network testnet
+
+# Avoid in scripts: Less readable
+hcli account create -b 10 -n myaccount -N testnet
+```
+
+### Check Exit Codes
+
+Always check exit codes in automation scripts:
+
+```bash
+hcli account balance --account 0.0.123456 || exit 1
+```
+
+### Use JSON Format for Scripting
+
+When parsing command output in scripts, always use `--format json`:
+
+```bash
+balance=$(hcli --format json account balance --account 0.0.123456 | jq -r '.hbarBalance')
+```
+
+### Use the Help System
+
+When unsure about command syntax, consult the built-in help:
+
+```bash
+hcli account create --help
+```
+
+### Specify Networks Explicitly
+
+In production scripts, always specify the network explicitly:
+
+```bash
+hcli --network mainnet account balance --account 0.0.123456
+```
+
+## Next Steps
+
+- Learn about [Global Flags](/commands/global-flags) that work with all commands
+- Understand [Script Mode](/commands/script-mode) for automation and CI/CD
+- Explore individual plugin documentation for detailed command references

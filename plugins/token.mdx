@@ -1,0 +1,666 @@
+---
+title: 'Token Plugin'
+description: 'Create and manage fungible and non-fungible tokens on Hedera'
+---
+
+## Overview
+
+The Token plugin provides complete token management for Hedera Token Service (HTS). Create fungible tokens (FT) and non-fungible tokens (NFT), mint, transfer, and manage token associations.
+
+## Commands
+
+<CardGroup cols={3}>
+  <Card title="create-ft" icon="plus" href="#create-ft">
+    Create fungible token
+  </Card>
+  <Card title="create-nft" icon="image" href="#create-nft">
+    Create NFT collection
+  </Card>
+  <Card title="mint-ft" icon="coins" href="#mint-ft">
+    Mint fungible tokens
+  </Card>
+  <Card title="mint-nft" icon="stamp" href="#mint-nft">
+    Mint NFT with metadata
+  </Card>
+  <Card title="transfer-ft" icon="arrow-right" href="#transfer-ft">
+    Transfer fungible tokens
+  </Card>
+  <Card title="transfer-nft" icon="share" href="#transfer-nft">
+    Transfer NFTs
+  </Card>
+  <Card title="associate" icon="link" href="#associate">
+    Associate token with account
+  </Card>
+  <Card title="list" icon="list" href="#list">
+    List all tokens
+  </Card>
+  <Card title="view" icon="eye" href="#view">
+    View token details
+  </Card>
+  <Card title="import" icon="download" href="#import">
+    Import existing token
+  </Card>
+  <Card title="delete" icon="trash" href="#delete">
+    Delete token from state
+  </Card>
+</CardGroup>
+
+---
+
+## create-ft
+
+Create a new fungible token with specified properties.
+
+### Syntax
+
+```bash
+hcli token create-ft --token-name <name> --symbol <symbol> [options]
+```
+
+### Options
+
+<ParamField path="token-name" type="string" required>
+  Fungible token name.
+</ParamField>
+
+<ParamField path="symbol" type="string" required>
+  Fungible token symbol.
+</ParamField>
+
+<ParamField path="treasury" type="string">
+  Treasury account of token. Can be:
+  - Account alias: `alice`
+  - Account with key: `0.0.123456:privateKey`
+  
+  Defaults to operator.
+</ParamField>
+
+<ParamField path="decimals" type="number" default="0">
+  Decimals for the fungible token.
+</ParamField>
+
+<ParamField path="initial-supply" type="string" default="1000000">
+  Initial supply amount. Default: display units. Append "t" for raw base units (e.g., "1000t").
+</ParamField>
+
+<ParamField path="supply-type" type="string" default="INFINITE">
+  Set supply type: `INFINITE` (default) or `FINITE`.
+</ParamField>
+
+<ParamField path="max-supply" type="string">
+  Maximum supply of the fungible token (required for `FINITE` supply type). Default: display units. Append "t" for base units.
+</ParamField>
+
+<ParamField path="admin-key" type="string">
+  Admin key of token. Can be:
+  - Account with key: `0.0.123456:privateKey`
+  - Private key: `{ed25519|ecdsa}:private:{private-key}`
+  - Key reference or account alias
+  
+  Defaults to operator key.
+</ParamField>
+
+<ParamField path="supply-key" type="string">
+  Supply key of token. Accepts same formats as admin-key, plus public keys.
+</ParamField>
+
+<ParamField path="name" type="string">
+  Optional alias to register for the fungible token.
+</ParamField>
+
+<ParamField path="memo" type="string">
+  Optional memo for the fungible token (max 100 characters).
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted`. Defaults to config setting.
+</ParamField>
+
+### Examples
+
+```bash
+# Create basic fungible token
+hcli token create-ft \
+  --token-name "My Token" \
+  --symbol "MTK" \
+  --decimals 2 \
+  --name mytoken
+
+# Create with finite supply
+hcli token create-ft \
+  --token-name "Limited Token" \
+  --symbol "LTK" \
+  --supply-type FINITE \
+  --max-supply 1000000 \
+  --initial-supply 100000
+
+# Create with custom treasury
+hcli token create-ft \
+  --token-name "Treasury Token" \
+  --symbol "TTK" \
+  --treasury alice \
+  --decimals 8 \
+  --admin-key alice \
+  --supply-key alice
+```
+
+### Output
+
+```json
+{
+  "tokenId": "0.0.123456",
+  "name": "mytoken",
+  "symbol": "MTK",
+  "treasuryId": "0.0.2",
+  "decimals": 2,
+  "initialSupply": "1000000",
+  "supplyType": "INFINITE",
+  "transactionId": "0.0.2@1700000000.123456789",
+  "network": "testnet"
+}
+```
+
+---
+
+## create-nft
+
+Create a new non-fungible token (NFT) collection with specified properties.
+
+### Syntax
+
+```bash
+hcli token create-nft --token-name <name> --symbol <symbol> [options]
+```
+
+### Options
+
+<ParamField path="token-name" type="string" required>
+  NFT collection name.
+</ParamField>
+
+<ParamField path="symbol" type="string" required>
+  NFT collection symbol.
+</ParamField>
+
+<ParamField path="treasury" type="string">
+  Treasury account of token. Defaults to operator.
+</ParamField>
+
+<ParamField path="supply-type" type="string" default="INFINITE">
+  Set supply type: `INFINITE` (default) or `FINITE`.
+</ParamField>
+
+<ParamField path="max-supply" type="string">
+  Maximum number of NFTs in the collection (required for `FINITE` supply type).
+</ParamField>
+
+<ParamField path="admin-key" type="string">
+  Admin key of token. Defaults to operator key.
+</ParamField>
+
+<ParamField path="supply-key" type="string">
+  Supply key of token. Required for minting NFTs.
+</ParamField>
+
+<ParamField path="name" type="string">
+  Optional alias to register for the NFT collection.
+</ParamField>
+
+<ParamField path="memo" type="string">
+  Optional memo for the token (max 100 characters).
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted`.
+</ParamField>
+
+### Examples
+
+```bash
+# Create basic NFT collection
+hcli token create-nft \
+  --token-name "My NFT Collection" \
+  --symbol "MNFT" \
+  --name my-nft
+
+# Create with finite supply
+hcli token create-nft \
+  --token-name "Limited NFTs" \
+  --symbol "LNFT" \
+  --supply-type FINITE \
+  --max-supply 1000 \
+  --treasury alice \
+  --supply-key alice
+```
+
+### Output
+
+```json
+{
+  "tokenId": "0.0.123456",
+  "name": "my-nft",
+  "symbol": "MNFT",
+  "treasuryId": "0.0.2",
+  "supplyType": "INFINITE",
+  "transactionId": "0.0.2@1700000000.123456789",
+  "network": "testnet"
+}
+```
+
+---
+
+## mint-ft
+
+Mint additional fungible tokens to increase supply. Tokens are minted to the token's treasury account.
+
+### Syntax
+
+```bash
+hcli token mint-ft --token <id-or-name> --amount <amount> --supply-key <key> [options]
+```
+
+### Options
+
+<ParamField path="token" type="string" required>
+  Token identifier: either a token alias or token ID.
+</ParamField>
+
+<ParamField path="amount" type="string" required>
+  Amount to mint. Default: display units (with decimals applied). Append "t" for raw base units (e.g., "100t").
+</ParamField>
+
+<ParamField path="supply-key" type="string" required>
+  Supply key. Can be:
+  - Account with key: `0.0.123456:privateKey`
+  - Private key: `{ed25519|ecdsa}:private:{private-key}`
+  - Key reference or account alias
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted`.
+</ParamField>
+
+### Examples
+
+```bash
+# Mint tokens (display units)
+hcli token mint-ft \
+  --token mytoken \
+  --amount 1000 \
+  --supply-key alice
+
+# Mint tokens (base units)
+hcli token mint-ft \
+  --token 0.0.123456 \
+  --amount 5000t \
+  --supply-key 0.0.789012:302e020100300506032b657004220420...
+```
+
+### Output
+
+```json
+{
+  "transactionId": "0.0.123@1700000000.123456789",
+  "tokenId": "0.0.123456",
+  "amount": "1000",
+  "network": "testnet"
+}
+```
+
+---
+
+## mint-nft
+
+Mint a new NFT to an existing NFT collection. Each mint creates a single NFT with unique metadata.
+
+### Syntax
+
+```bash
+hcli token mint-nft --token <id-or-name> --metadata <metadata> --supply-key <key> [options]
+```
+
+### Options
+
+<ParamField path="token" type="string" required>
+  Token identifier: either a token alias or token ID. Must be an NFT collection.
+</ParamField>
+
+<ParamField path="metadata" type="string" required>
+  NFT metadata (string, max 100 bytes).
+</ParamField>
+
+<ParamField path="supply-key" type="string" required>
+  Supply key for signing. Same formats as mint-ft.
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted`.
+</ParamField>
+
+### Examples
+
+```bash
+# Mint NFT with metadata
+hcli token mint-nft \
+  --token my-nft \
+  --metadata "First NFT in collection" \
+  --supply-key alice
+
+# Mint with account-key pair
+hcli token mint-nft \
+  --token 0.0.123456 \
+  --metadata "Unique NFT #1" \
+  --supply-key 0.0.789012:302e020100300506032b657004220420...
+```
+
+### Output
+
+```json
+{
+  "transactionId": "0.0.123@1700000000.123456789",
+  "tokenId": "0.0.123456",
+  "serialNumber": "1",
+  "network": "testnet"
+}
+```
+
+---
+
+## transfer-ft
+
+Transfer a fungible token from one account to another.
+
+### Syntax
+
+```bash
+hcli token transfer-ft --token <id-or-name> --to <account> --amount <amount> [options]
+```
+
+### Options
+
+<ParamField path="token" type="string" required>
+  Fungible token: either a token alias or token ID.
+</ParamField>
+
+<ParamField path="to" type="string" required>
+  Destination account. Can be account ID or alias.
+</ParamField>
+
+<ParamField path="from" type="string">
+  Account to transfer from. Can be:
+  - Account with key: `0.0.123456:privateKey`
+  - Key reference or account alias
+  
+  Defaults to operator.
+</ParamField>
+
+<ParamField path="amount" type="string" required>
+  Amount to transfer. Default: display units. Append "t" for base units.
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted`.
+</ParamField>
+
+### Examples
+
+```bash
+# Transfer using aliases
+hcli token transfer-ft \
+  --token mytoken \
+  --from alice \
+  --to bob \
+  --amount 100
+
+# Transfer from operator
+hcli token transfer-ft \
+  --token 0.0.123456 \
+  --to 0.0.789012 \
+  --amount 50
+```
+
+### Output
+
+```json
+{
+  "transactionId": "0.0.123@1700000000.123456789",
+  "tokenId": "0.0.123456",
+  "from": "0.0.111111",
+  "to": "0.0.222222",
+  "amount": "100",
+  "network": "testnet"
+}
+```
+
+---
+
+## transfer-nft
+
+Transfer one or more NFTs from one account to another.
+
+### Syntax
+
+```bash
+hcli token transfer-nft --token <id-or-name> --to <account> --serials <serials> [options]
+```
+
+### Options
+
+<ParamField path="token" type="string" required>
+  NFT token: either a token alias or token ID.
+</ParamField>
+
+<ParamField path="to" type="string" required>
+  Destination account. Can be account ID or alias.
+</ParamField>
+
+<ParamField path="from" type="string">
+  Account to transfer from. Defaults to operator.
+</ParamField>
+
+<ParamField path="serials" type="string" required>
+  NFT serial numbers to transfer (comma-separated list, e.g., "1,2,3"). Maximum 10 serials per transaction.
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted`.
+</ParamField>
+
+### Examples
+
+```bash
+# Transfer single NFT
+hcli token transfer-nft \
+  --token my-nft \
+  --from alice \
+  --to bob \
+  --serials 1
+
+# Transfer multiple NFTs
+hcli token transfer-nft \
+  --token 0.0.123456 \
+  --to 0.0.789012 \
+  --serials 1,2,3,4,5
+```
+
+### Output
+
+```json
+{
+  "transactionId": "0.0.123@1700000000.123456789",
+  "tokenId": "0.0.123456",
+  "from": "0.0.111111",
+  "to": "0.0.222222",
+  "serials": ["1", "2", "3"],
+  "network": "testnet"
+}
+```
+
+---
+
+## associate
+
+Associate a token with an account to enable transfers.
+
+### Syntax
+
+```bash
+hcli token associate --token <id-or-name> --account <account> [options]
+```
+
+### Options
+
+<ParamField path="token" type="string" required>
+  Token: either a token alias or token ID.
+</ParamField>
+
+<ParamField path="account" type="string" required>
+  Account to associate. Can be:
+  - Account with key: `0.0.123456:privateKey`
+  - Key reference or account alias
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted`.
+</ParamField>
+
+### Examples
+
+```bash
+# Associate using alias
+hcli token associate --token mytoken --account alice
+
+# Associate using IDs
+hcli token associate --token 0.0.123456 --account 0.0.789012:302e...
+```
+
+### Output
+
+```json
+{
+  "transactionId": "0.0.123@1700000000.123456789",
+  "tokenId": "0.0.123456",
+  "accountId": "0.0.789012",
+  "network": "testnet"
+}
+```
+
+---
+
+## list
+
+List all tokens (FT and NFT) stored in state for all networks.
+
+### Syntax
+
+```bash
+hcli token list [options]
+```
+
+### Options
+
+<ParamField path="keys" type="boolean" default="false">
+  Show token key information (admin, supply, wipe, etc.).
+</ParamField>
+
+### Examples
+
+```bash
+# List all tokens
+hcli token list
+
+# List with key information
+hcli token list --keys
+```
+
+---
+
+## view
+
+View detailed information about fungible or non-fungible tokens from the Hedera Mirror Node.
+
+### Syntax
+
+```bash
+hcli token view --token <id-or-name> [options]
+```
+
+### Options
+
+<ParamField path="token" type="string" required>
+  Token identifier: either a token alias or token ID.
+</ParamField>
+
+<ParamField path="serial" type="string">
+  Serial number of a specific NFT instance.
+</ParamField>
+
+### Examples
+
+```bash
+# View token by alias
+hcli token view --token mytoken
+
+# View specific NFT serial
+hcli token view --token my-nft --serial 1
+```
+
+---
+
+## import
+
+Import an existing token into state.
+
+### Syntax
+
+```bash
+hcli token import --token <token-id> [options]
+```
+
+### Options
+
+<ParamField path="token" type="string" required>
+  Token ID to import (e.g., `0.0.123456`).
+</ParamField>
+
+<ParamField path="name" type="string">
+  Name/alias for the token.
+</ParamField>
+
+### Examples
+
+```bash
+hcli token import --token 0.0.123456 --name imported-token
+```
+
+---
+
+## delete
+
+Delete a token from local state. This only removes the token from the local address book, not from the Hedera network.
+
+### Syntax
+
+```bash
+hcli token delete --token <id-or-name>
+```
+
+### Options
+
+<ParamField path="token" type="string" required>
+  Token identifier: either a token alias or token ID.
+</ParamField>
+
+### Examples
+
+```bash
+hcli token delete --token mytoken
+```
+
+---
+
+## See Also
+
+- [Account Plugin](/plugins/account) - Create and manage accounts
+- [HBAR Plugin](/plugins/hbar) - Transfer HBAR
+- [Contract Plugin](/plugins/contract) - Deploy smart contracts

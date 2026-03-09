@@ -1,0 +1,639 @@
+---
+title: CI/CD Integration
+description: Using Hiero CLI in CI/CD pipelines and automation workflows
+---
+
+This guide shows you how to integrate Hiero CLI into your CI/CD pipelines for automated testing, deployment, and management of Hedera resources.
+
+## Prerequisites
+
+- Hiero CLI installed in your CI environment
+- Hedera operator credentials for your target networks
+- Basic understanding of CI/CD concepts
+- Familiarity with your CI platform (GitHub Actions, GitLab CI, Jenkins, etc.)
+
+## Script Mode
+
+Hiero CLI includes a **script mode** designed specifically for non-interactive environments like CI/CD pipelines.
+
+### What is Script Mode?
+
+Script mode:
+- **Disables interactive prompts**: No initialization wizards or confirmations
+- **Returns structured output**: Machine-readable JSON by default
+- **Fails fast**: Throws errors immediately instead of prompting for input
+- **Suppresses progress indicators**: No spinners or animated output
+
+### Enabling Script Mode
+
+Script mode is automatically enabled when:
+- Running in a non-TTY environment (most CI systems)
+- The `CI` environment variable is set
+- Standard input is not a terminal
+
+You can also force script mode:
+
+```bash
+export HIERO_CLI_SCRIPT_MODE=true
+```
+
+## Setting Up in CI/CD
+
+<Steps>
+  <Step title="Store credentials securely">
+    Use your CI platform's secrets management:
+
+    **GitHub Actions:**
+    ```yaml
+    # .github/workflows/deploy.yml
+    env:
+      HEDERA_OPERATOR_ID: ${{ secrets.HEDERA_OPERATOR_ID }}
+      HEDERA_OPERATOR_KEY: ${{ secrets.HEDERA_OPERATOR_KEY }}
+    ```
+
+    **GitLab CI:**
+    ```yaml
+    # .gitlab-ci.yml
+    variables:
+      HEDERA_OPERATOR_ID: $HEDERA_OPERATOR_ID
+      HEDERA_OPERATOR_KEY: $HEDERA_OPERATOR_KEY
+    ```
+
+    **Jenkins:**
+    ```groovy
+    // Jenkinsfile
+    environment {
+      HEDERA_OPERATOR_ID = credentials('hedera-operator-id')
+      HEDERA_OPERATOR_KEY = credentials('hedera-operator-key')
+    }
+    ```
+
+    <Warning>
+      Never commit operator credentials to your repository. Always use your CI platform's secret management.
+    </Warning>
+  </Step>
+
+  <Step title="Install Hiero CLI">
+    Add CLI installation to your pipeline:
+
+    ```bash
+    # Using npm
+    npm install -g @hiero-ledger/hiero-cli
+
+    # Using Homebrew (macOS runners)
+    brew install hiero-ledger/tools/hiero-cli
+
+    # Verify installation
+    hcli --version
+    ```
+  </Step>
+
+  <Step title="Configure operator">
+    Set up the operator before running commands:
+
+    ```bash
+    # Configure network
+    hcli network use --global testnet
+
+    # Set operator credentials
+    hcli network set-operator \
+      --operator "${HEDERA_OPERATOR_ID}:${HEDERA_OPERATOR_KEY}" \
+      --network testnet
+    ```
+
+    <Tip>
+      In script mode, if the operator is not configured, commands will fail immediately with a clear error message instead of prompting for setup.
+    </Tip>
+  </Step>
+</Steps>
+
+## GitHub Actions Example
+
+Complete workflow for automated testing and deployment:
+
+```yaml
+# .github/workflows/hedera-deploy.yml
+name: Hedera Deployment
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+
+      - name: Install Hiero CLI
+        run: npm install -g @hiero-ledger/hiero-cli
+
+      - name: Verify CLI installation
+        run: hcli --version
+
+      - name: Configure testnet
+        env:
+          HEDERA_OPERATOR_ID: ${{ secrets.HEDERA_OPERATOR_ID }}
+          HEDERA_OPERATOR_KEY: ${{ secrets.HEDERA_OPERATOR_KEY }}
+        run: |
+          hcli network use --global testnet
+          hcli network set-operator \
+            --operator "${HEDERA_OPERATOR_ID}:${HEDERA_OPERATOR_KEY}" \
+            --network testnet
+
+      - name: Create test account
+        run: |
+          hcli account create \
+            --name ci-test-account \
+            --balance 10 \
+            --format json > account.json
+          cat account.json
+
+      - name: Deploy token
+        run: |
+          hcli token create-ft \
+            --token-name "CI Test Token" \
+            --symbol "CTT" \
+            --treasury ci-test-account \
+            --decimals 2 \
+            --initial-supply 1000000 \
+            --supply-type FINITE \
+            --max-supply 10000000 \
+            --name ci-token \
+            --format json > token.json
+          cat token.json
+
+      - name: Deploy smart contract
+        run: |
+          hcli contract create \
+            --name ci-contract \
+            --default erc20 \
+            --constructor-parameter "CIToken" \
+            --constructor-parameter "CIT" \
+            --constructor-parameter "1000000" \
+            --format json > contract.json
+          cat contract.json
+
+      - name: Save deployment artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: deployment-results
+          path: |
+            account.json
+            token.json
+            contract.json
+
+      - name: Run integration tests
+        run: npm test
+
+      - name: Deploy to mainnet
+        if: github.ref == 'refs/heads/main'
+        env:
+          HEDERA_MAINNET_OPERATOR_ID: ${{ secrets.HEDERA_MAINNET_OPERATOR_ID }}
+          HEDERA_MAINNET_OPERATOR_KEY: ${{ secrets.HEDERA_MAINNET_OPERATOR_KEY }}
+        run: |
+          hcli network use --global mainnet
+          hcli network set-operator \
+            --operator "${HEDERA_MAINNET_OPERATOR_ID}:${HEDERA_MAINNET_OPERATOR_KEY}" \
+            --network mainnet
+          
+          # Deploy to production
+          hcli contract create \
+            --name production-contract \
+            --file ./contracts/Production.sol \
+            --format json
+```
+
+## GitLab CI Example
+
+```yaml
+# .gitlab-ci.yml
+stages:
+  - setup
+  - test
+  - deploy
+
+variables:
+  NODE_VERSION: "18"
+
+before_script:
+  - apt-get update && apt-get install -y curl
+  - curl -fsSL https://deb.nodesource.com/setup_${NODE_VERSION}.x | bash -
+  - apt-get install -y nodejs
+  - npm install -g @hiero-ledger/hiero-cli
+  - hcli --version
+
+setup:testnet:
+  stage: setup
+  script:
+    - hcli network use --global testnet
+    - hcli network set-operator --operator "${HEDERA_OPERATOR_ID}:${HEDERA_OPERATOR_KEY}" --network testnet
+  only:
+    - branches
+
+test:integration:
+  stage: test
+  script:
+    - hcli network use --global testnet
+    - hcli network set-operator --operator "${HEDERA_OPERATOR_ID}:${HEDERA_OPERATOR_KEY}" --network testnet
+    - hcli account create --name test-account --balance 10 --format json
+    - npm run test:integration
+  only:
+    - branches
+
+deploy:mainnet:
+  stage: deploy
+  script:
+    - hcli network use --global mainnet
+    - hcli network set-operator --operator "${HEDERA_MAINNET_OPERATOR_ID}:${HEDERA_MAINNET_OPERATOR_KEY}" --network mainnet
+    - hcli contract create --name production-contract --file ./contracts/Production.sol --format json
+  only:
+    - main
+  when: manual
+```
+
+## Jenkins Pipeline Example
+
+```groovy
+// Jenkinsfile
+pipeline {
+    agent any
+    
+    environment {
+        HEDERA_OPERATOR_ID = credentials('hedera-testnet-operator-id')
+        HEDERA_OPERATOR_KEY = credentials('hedera-testnet-operator-key')
+    }
+    
+    stages {
+        stage('Setup') {
+            steps {
+                sh '''
+                    npm install -g @hiero-ledger/hiero-cli
+                    hcli --version
+                '''
+            }
+        }
+        
+        stage('Configure') {
+            steps {
+                sh '''
+                    hcli network use --global testnet
+                    hcli network set-operator \
+                        --operator "${HEDERA_OPERATOR_ID}:${HEDERA_OPERATOR_KEY}" \
+                        --network testnet
+                '''
+            }
+        }
+        
+        stage('Test') {
+            steps {
+                sh '''
+                    hcli account create --name jenkins-test --balance 10 --format json
+                    npm test
+                '''
+            }
+        }
+        
+        stage('Deploy') {
+            when {
+                branch 'main'
+            }
+            steps {
+                input message: 'Deploy to mainnet?', ok: 'Deploy'
+                withCredentials([
+                    string(credentialsId: 'hedera-mainnet-operator-id', variable: 'MAINNET_ID'),
+                    string(credentialsId: 'hedera-mainnet-operator-key', variable: 'MAINNET_KEY')
+                ]) {
+                    sh '''
+                        hcli network use --global mainnet
+                        hcli network set-operator \
+                            --operator "${MAINNET_ID}:${MAINNET_KEY}" \
+                            --network mainnet
+                        hcli contract create \
+                            --name production-contract \
+                            --file ./contracts/Production.sol \
+                            --format json
+                    '''
+                }
+            }
+        }
+    }
+    
+    post {
+        always {
+            archiveArtifacts artifacts: '*.json', allowEmptyArchive: true
+        }
+    }
+}
+```
+
+## Parsing JSON Output
+
+### Using jq
+
+```bash
+# Create account and extract ID
+ACCOUNT_ID=$(hcli account create \
+  --name ci-account \
+  --balance 10 \
+  --format json | jq -r '.accountId')
+
+echo "Created account: ${ACCOUNT_ID}"
+
+# Deploy contract and extract address
+CONTRACT_ADDRESS=$(hcli contract create \
+  --name ci-contract \
+  --default erc20 \
+  --format json | jq -r '.contractEvmAddress')
+
+echo "Contract deployed at: ${CONTRACT_ADDRESS}"
+```
+
+### Using Python
+
+```python
+#!/usr/bin/env python3
+import json
+import subprocess
+
+def create_account(name, balance):
+    result = subprocess.run(
+        ['hcli', 'account', 'create',
+         '--name', name,
+         '--balance', str(balance),
+         '--format', 'json'],
+        capture_output=True,
+        text=True,
+        check=True
+    )
+    return json.loads(result.stdout)
+
+def deploy_token(name, symbol, treasury):
+    result = subprocess.run(
+        ['hcli', 'token', 'create-ft',
+         '--token-name', name,
+         '--symbol', symbol,
+         '--treasury', treasury,
+         '--decimals', '2',
+         '--initial-supply', '1000000',
+         '--supply-type', 'INFINITE',
+         '--name', f'{treasury}-token',
+         '--format', 'json'],
+        capture_output=True,
+        text=True,
+        check=True
+    )
+    return json.loads(result.stdout)
+
+# Usage
+account = create_account('ci-treasury', 100)
+print(f"Created account: {account['accountId']}")
+
+token = deploy_token('CI Token', 'CIT', 'ci-treasury')
+print(f"Created token: {token['tokenId']}")
+```
+
+## Environment-Specific Deployments
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Determine environment
+ENVIRONMENT="${CI_ENVIRONMENT_NAME:-development}"
+
+case "${ENVIRONMENT}" in
+  development)
+    NETWORK="localnet"
+    OPERATOR="${DEV_OPERATOR_ID}:${DEV_OPERATOR_KEY}"
+    ;;
+  staging)
+    NETWORK="testnet"
+    OPERATOR="${STAGING_OPERATOR_ID}:${STAGING_OPERATOR_KEY}"
+    ;;
+  production)
+    NETWORK="mainnet"
+    OPERATOR="${PROD_OPERATOR_ID}:${PROD_OPERATOR_KEY}"
+    ;;
+  *)
+    echo "Unknown environment: ${ENVIRONMENT}"
+    exit 1
+    ;;
+esac
+
+echo "Deploying to ${ENVIRONMENT} (${NETWORK})..."
+
+# Configure
+hcli network use --global "${NETWORK}"
+hcli network set-operator --operator "${OPERATOR}" --network "${NETWORK}"
+
+# Deploy
+hcli contract create \
+  --name "${ENVIRONMENT}-contract" \
+  --file ./contracts/Main.sol \
+  --format json > "deployment-${ENVIRONMENT}.json"
+
+echo "Deployment complete!"
+cat "deployment-${ENVIRONMENT}.json"
+```
+
+## Testing in CI
+
+### Integration Test Example
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "Running integration tests..."
+
+# Setup
+hcli network use --global testnet
+hcli network set-operator --operator "${HEDERA_OPERATOR_ID}:${HEDERA_OPERATOR_KEY}" --network testnet
+
+# Create test accounts
+echo "Creating test accounts..."
+hcli account create --name alice --balance 10
+hcli account create --name bob --balance 10
+
+# Test HBAR transfers
+echo "Testing HBAR transfers..."
+hcli hbar transfer --amount 1 --from alice --to bob
+
+# Verify balance
+BALANCE=$(hcli account balance --account bob --hbar-only --format json | jq -r '.balance')
+if (( $(echo "${BALANCE} >= 11" | bc -l) )); then
+  echo "✅ Transfer test passed"
+else
+  echo "❌ Transfer test failed"
+  exit 1
+fi
+
+# Test token creation
+echo "Testing token creation..."
+hcli token create-ft \
+  --token-name "Test Token" \
+  --symbol "TST" \
+  --treasury alice \
+  --decimals 2 \
+  --initial-supply 1000 \
+  --supply-type INFINITE \
+  --name test-token \
+  --format json
+
+echo "✅ All tests passed"
+```
+
+## Caching and Performance
+
+### Cache CLI State
+
+```yaml
+# GitHub Actions
+- name: Cache CLI state
+  uses: actions/cache@v3
+  with:
+    path: ~/.hiero-cli
+    key: ${{ runner.os }}-hiero-cli-${{ hashFiles('**/package-lock.json') }}
+    restore-keys: |
+      ${{ runner.os }}-hiero-cli-
+```
+
+### Parallel Execution
+
+```yaml
+# GitHub Actions - Matrix strategy
+jobs:
+  test:
+    strategy:
+      matrix:
+        network: [testnet, previewnet]
+        test-suite: [accounts, tokens, contracts]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Install CLI
+        run: npm install -g @hiero-ledger/hiero-cli
+      - name: Run tests
+        run: ./scripts/test-${{ matrix.test-suite }}.sh
+        env:
+          NETWORK: ${{ matrix.network }}
+```
+
+## Monitoring and Notifications
+
+### Slack Notifications
+
+```yaml
+# GitHub Actions
+- name: Notify Slack on deployment
+  if: success()
+  uses: slackapi/slack-github-action@v1
+  with:
+    payload: |
+      {
+        "text": "Hedera deployment successful!",
+        "blocks": [
+          {
+            "type": "section",
+            "text": {
+              "type": "mrkdwn",
+              "text": "Contract deployed to mainnet\nContract ID: ${{ env.CONTRACT_ID }}"
+            }
+          }
+        ]
+      }
+  env:
+    SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+```
+
+## Best Practices
+
+1. **Always use script mode in CI**
+   ```bash
+   export HIERO_CLI_SCRIPT_MODE=true
+   ```
+
+2. **Use JSON output for parsing**
+   ```bash
+   hcli account create --name test --balance 10 --format json
+   ```
+
+3. **Fail fast with set -euo pipefail**
+   ```bash
+   #!/usr/bin/env bash
+   set -euo pipefail
+   ```
+
+4. **Never commit secrets**
+   ```yaml
+   # Use CI secrets
+   env:
+     HEDERA_OPERATOR_KEY: ${{ secrets.HEDERA_OPERATOR_KEY }}
+   ```
+
+5. **Test on testnet before mainnet**
+   ```yaml
+   # Require testnet tests to pass
+   deploy-mainnet:
+     needs: test-testnet
+   ```
+
+6. **Use manual approval for production**
+   ```yaml
+   when: manual  # GitLab
+   # or
+   environment: production  # GitHub Actions (requires approval)
+   ```
+
+7. **Save deployment artifacts**
+   ```yaml
+   - uses: actions/upload-artifact@v3
+     with:
+       name: deployment-info
+       path: '*.json'
+   ```
+
+## Troubleshooting
+
+### Command Fails with No Error
+
+```bash
+# Add verbose output
+export DEBUG=hiero-cli:*
+hcli account create --name test --balance 10
+```
+
+### Operator Not Configured Error
+
+```
+Error: Operator not configured for network testnet
+```
+
+**Solution:** Ensure operator is set before commands:
+```bash
+hcli network set-operator --operator "${ID}:${KEY}" --network testnet
+```
+
+### Insufficient Balance
+
+```
+Error: Insufficient balance for transaction
+```
+
+**Solution:** Fund your operator account or reduce operation costs.
+
+## Next Steps
+
+- [Set up localnet for CI testing](/guides/using-localnet)
+- [Deploy smart contracts](/guides/deploying-contracts)
+- [Manage tokens in production](/guides/managing-tokens)

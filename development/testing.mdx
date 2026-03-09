@@ -1,0 +1,581 @@
+---
+title: 'Testing Guide'
+description: 'How to write unit and integration tests for Hiero CLI plugins'
+icon: 'flask'
+---
+
+## Overview
+
+Testing is a critical part of plugin development. The Hiero CLI uses Jest for testing and follows a structured approach to unit and integration testing.
+
+## Test Structure
+
+Tests are organized in the `__tests__/` directory within each plugin:
+
+```
+plugin/
+├── __tests__/
+│   └── unit/
+│       ├── create.test.ts
+│       ├── list.test.ts
+│       ├── delete.test.ts
+│       └── helpers/
+│           ├── mocks.ts
+│           └── fixtures.ts
+├── commands/
+│   ├── create/
+│   ├── list/
+│   └── delete/
+└── manifest.ts
+```
+
+## Running Tests
+
+The project uses separate Jest configurations for different test types:
+
+<CodeGroup>
+```bash Unit Tests
+npm run test:unit
+```
+
+```bash Integration Tests
+npm run test:integration
+```
+
+```bash All Tests
+npm run test:all
+```
+
+```bash Single Test File
+jest src/plugins/account/__tests__/unit/create.test.ts
+```
+</CodeGroup>
+
+## Unit Testing
+
+### Basic Test Structure
+
+Unit tests should focus on testing individual command handlers in isolation:
+
+```typescript create.test.ts
+import { createHandler } from '../commands/create/handler';
+import { CommandHandlerArgs } from '../../../core/plugins/plugin.interface';
+import { makeArgs, makeLogger } from '@/__tests__/mocks/mocks';
+import { assertOutput } from '@/__tests__/utils/assert-output';
+import { CreateOutputSchema } from '../commands/create/output';
+
+describe('create command', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('creates item successfully', async () => {
+    const logger = makeLogger();
+    const api = makeApiMocks();
+    const args = makeArgs(api, logger, {
+      name: 'test-item',
+      value: 'test-value',
+    });
+
+    const result = await createHandler(args);
+
+    expect(api.account.createAccount).toHaveBeenCalled();
+    const output = assertOutput(result.result, CreateOutputSchema);
+    expect(output.name).toBe('test-item');
+  });
+});
+```
+
+### Creating Test Helpers
+
+Create reusable helper functions in `helpers/mocks.ts`:
+
+```typescript helpers/mocks.ts
+import type { CoreApi } from '@/core/core-api/core-api.interface';
+import type { Logger } from '@/core/services/logger/logger-service.interface';
+
+export function makeLogger(): Logger {
+  return {
+    info: jest.fn(),
+    error: jest.fn(),
+    warn: jest.fn(),
+    debug: jest.fn(),
+    setLevel: jest.fn(),
+  };
+}
+
+export function makeApiMocks() {
+  return {
+    account: {
+      createAccount: jest.fn().mockResolvedValue({
+        transaction: {},
+        publicKey: 'mock-public-key',
+      }),
+    },
+    txExecution: {
+      signAndExecute: jest.fn().mockResolvedValue({
+        transactionId: '0.0.1234@1234567890.000000000',
+        success: true,
+        accountId: '0.0.9999',
+        receipt: { status: { status: 'success' } },
+      }),
+    },
+    state: {
+      set: jest.fn(),
+      get: jest.fn(),
+      has: jest.fn(),
+      delete: jest.fn(),
+      list: jest.fn(),
+    },
+    network: {
+      getCurrentNetwork: jest.fn().mockReturnValue('testnet'),
+      getNetworkConfig: jest.fn(),
+    },
+    kms: {
+      createLocalPrivateKey: jest.fn().mockReturnValue({
+        keyRefId: 'kr_test123',
+        publicKey: 'pub-key-test',
+      }),
+      getPublicKey: jest.fn(),
+    },
+    mirror: {
+      getAccount: jest.fn(),
+      getAccountHBarBalance: jest.fn(),
+    },
+    alias: {
+      register: jest.fn(),
+      resolve: jest.fn(),
+    },
+    logger: makeLogger(),
+  } as Partial<CoreApi>;
+}
+```
+
+### Testing Command Handlers
+
+Test different scenarios for each command handler:
+
+<CodeGroup>
+```typescript Happy Path
+test('creates account successfully (happy path)', async () => {
+  const logger = makeLogger();
+  const api = makeApiMocks();
+  
+  const args = makeArgs(api, logger, {
+    name: 'myAccount',
+    balance: '5000',
+    autoAssociations: 3,
+  });
+
+  const result = await createHandler(args);
+
+  // Verify service calls
+  expect(api.kms.createLocalPrivateKey).toHaveBeenCalledWith(
+    'ECDSA',
+    'local',
+    ['account:create', 'account:myAccount'],
+  );
+  expect(api.account.createAccount).toHaveBeenCalledWith({
+    balanceRaw: 500000000000n,
+    maxAutoAssociations: 3,
+    publicKey: 'pub-key-test',
+  });
+  
+  // Verify output
+  const output = assertOutput(result.result, CreateOutputSchema);
+  expect(output.accountId).toBe('0.0.9999');
+  expect(output.name).toBe('myAccount');
+});
+```
+
+```typescript Error Handling
+test('throws error when creation fails', async () => {
+  const logger = makeLogger();
+  const api = makeApiMocks();
+  
+  api.account.createAccount = jest.fn().mockImplementation(() => {
+    throw new NetworkError('network error');
+  });
+
+  const args = makeArgs(api, logger, {
+    name: 'errorAccount',
+    balance: '100',
+  });
+
+  await expect(createHandler(args)).rejects.toThrow(NetworkError);
+});
+```
+
+```typescript Validation
+test('validates input parameters', async () => {
+  const logger = makeLogger();
+  const api = makeApiMocks();
+  
+  const args = makeArgs(api, logger, {
+    name: '',  // Invalid: empty name
+    balance: '100',
+  });
+
+  await expect(createHandler(args)).rejects.toThrow();
+});
+```
+</CodeGroup>
+
+### Testing State Management
+
+Test state operations:
+
+```typescript state.test.ts
+import { ZustandStateHelper } from '../zustand-state-helper';
+
+jest.mock('../zustand-state-helper', () => ({
+  ZustandStateHelper: jest.fn(),
+}));
+
+const MockedHelper = ZustandStateHelper as jest.Mock;
+
+describe('state management', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('saves data to state', async () => {
+    const saveDataMock = jest.fn();
+    MockedHelper.mockImplementation(() => ({
+      saveData: saveDataMock,
+    }));
+
+    const logger = makeLogger();
+    const api = makeApiMocks();
+    const args = makeArgs(api, logger, { name: 'test' });
+
+    await createHandler(args);
+
+    expect(saveDataMock).toHaveBeenCalledWith(
+      'testnet:0.0.9999',
+      expect.objectContaining({
+        name: 'test',
+        accountId: '0.0.9999',
+      }),
+    );
+  });
+});
+```
+
+### Testing Output Schemas
+
+Ensure handlers return properly formatted output:
+
+```typescript output-validation.test.ts
+import { assertOutput } from '@/__tests__/utils/assert-output';
+import { CreateOutputSchema } from '../commands/create/output';
+
+test('returns valid output schema', async () => {
+  const logger = makeLogger();
+  const api = makeApiMocks();
+  const args = makeArgs(api, logger, { name: 'test' });
+
+  const result = await createHandler(args);
+
+  // assertOutput throws if schema validation fails
+  const output = assertOutput(result.result, CreateOutputSchema);
+  
+  expect(output).toMatchObject({
+    accountId: expect.stringMatching(/^0\.0\.\d+$/),
+    name: 'test',
+    transactionId: expect.any(String),
+    createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+  });
+});
+```
+
+## Integration Testing
+
+Integration tests verify that multiple components work together correctly.
+
+### Integration Test Structure
+
+```typescript create-account.integration.test.ts
+import { execSync } from 'child_process';
+
+describe('account creation integration', () => {
+  test('creates account end-to-end', () => {
+    const output = execSync(
+      'hcli account create --name test-account --balance 1000',
+      { encoding: 'utf-8' }
+    );
+
+    expect(output).toContain('Created account test-account');
+    expect(output).toMatch(/Account ID: 0\.0\.\d+/);
+  });
+
+  test('creates and retrieves account', () => {
+    // Create account
+    execSync('hcli account create --name integration-test --balance 1000');
+
+    // Verify it exists
+    const listOutput = execSync('hcli account list', {
+      encoding: 'utf-8',
+    });
+
+    expect(listOutput).toContain('integration-test');
+  });
+});
+```
+
+### Testing Handler Interactions
+
+Test how multiple handlers work together:
+
+```typescript handler-integration.test.ts
+import { createHandler } from '../commands/create/handler';
+import { listHandler } from '../commands/list/handler';
+import { makeArgs, makeLogger } from '@/__tests__/mocks/mocks';
+
+describe('handler integration', () => {
+  test('creates and lists items together', async () => {
+    const logger = makeLogger();
+    const api = makeApiMocks();
+    
+    // Create an item
+    const createArgs = makeArgs(api, logger, { name: 'test-item' });
+    const createResult = await createHandler(createArgs);
+    expect(createResult.result).toBeDefined();
+    expect(api.state.set).toHaveBeenCalled();
+
+    // List items (mock state returns list data)
+    const listArgs = makeArgs(api, logger, {});
+    (listArgs.state.list as jest.Mock).mockReturnValue([
+      { key: 'test-item', value: { name: 'test-item' } },
+    ]);
+
+    const listResult = await listHandler(listArgs);
+    expect(listResult.result).toBeDefined();
+  });
+});
+```
+
+## Testing Best Practices
+
+### 1. Test Organization
+
+<Check>
+- **Arrange-Act-Assert**: Structure tests clearly with setup, execution, and verification
+- **One assertion per concept**: Keep tests focused on a single behavior
+- **Descriptive test names**: Use clear, descriptive test names that explain what is being tested
+</Check>
+
+```typescript
+// Good: Clear AAA structure
+test('creates account with ECDSA key type', async () => {
+  // Arrange
+  const logger = makeLogger();
+  const api = makeApiMocks();
+  const args = makeArgs(api, logger, {
+    keyType: 'ECDSA',
+    name: 'ecdsaAccount',
+  });
+
+  // Act
+  const result = await createHandler(args);
+
+  // Assert
+  const output = assertOutput(result.result, CreateOutputSchema);
+  expect(output.type).toBe('ECDSA');
+});
+```
+
+### 2. Mock Management
+
+<Check>
+- **Reset mocks**: Always clear mocks in `beforeEach`
+- **Mock at the right level**: Mock external dependencies, not internal logic
+- **Use specific mocks**: Create focused mocks for each test scenario
+</Check>
+
+```typescript
+describe('create command', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  test('handles network error', async () => {
+    const api = makeApiMocks();
+    
+    // Override specific mock for this test
+    api.account.createAccount = jest.fn().mockRejectedValue(
+      new NetworkError('Connection timeout')
+    );
+
+    await expect(createHandler(args)).rejects.toThrow(NetworkError);
+  });
+});
+```
+
+### 3. Error Testing
+
+<Check>
+- Test both success and failure paths
+- Verify error types and messages
+- Test validation errors separately
+</Check>
+
+```typescript
+test('throws ValidationError for invalid input', async () => {
+  const args = makeArgs(api, logger, {
+    balance: -100,  // Invalid: negative balance
+  });
+
+  await expect(createHandler(args)).rejects.toThrow(ValidationError);
+});
+
+test('throws NotFoundError when entity not found', async () => {
+  api.someService.find = jest.fn().mockResolvedValue(null);
+
+  await expect(handler(args)).rejects.toThrow(NotFoundError);
+});
+```
+
+### 4. Testing Async Operations
+
+<Check>
+- Always use `async/await` for async tests
+- Test promise rejections with `rejects.toThrow()`
+- Verify async state changes
+</Check>
+
+```typescript
+test('handles async operations correctly', async () => {
+  const api = makeApiMocks();
+  
+  // Mock async operation
+  api.txExecution.signAndExecute = jest.fn().mockResolvedValue({
+    transactionId: '0.0.1234@1234567890.000000000',
+    success: true,
+  });
+
+  const result = await createHandler(args);
+  
+  expect(api.txExecution.signAndExecute).toHaveBeenCalled();
+  expect(result.result).toBeDefined();
+});
+```
+
+## Test Coverage
+
+The project uses Jest's built-in coverage reporting:
+
+```bash
+# Generate coverage report
+npm run test:unit
+
+# View coverage in browser
+open coverage/unit/lcov-report/index.html
+```
+
+### Coverage Goals
+
+- **Statements**: > 80%
+- **Branches**: > 75%
+- **Functions**: > 80%
+- **Lines**: > 80%
+
+## Common Testing Patterns
+
+### Testing with Fixtures
+
+Create reusable test data:
+
+```typescript helpers/fixtures.ts
+export const MOCK_ACCOUNT_ID = '0.0.123456';
+export const MOCK_PUBLIC_KEY = '302e020100300506032b6570...';
+
+export const mockAccountData = {
+  accountId: MOCK_ACCOUNT_ID,
+  name: 'test-account',
+  publicKey: MOCK_PUBLIC_KEY,
+  network: 'testnet',
+  balance: 1000n,
+};
+
+export function makeTransactionResult(overrides = {}) {
+  return {
+    transactionId: '0.0.1234@1234567890.000000000',
+    success: true,
+    receipt: { status: { status: 'success' } },
+    ...overrides,
+  };
+}
+```
+
+### Snapshot Testing
+
+Use snapshots for complex output structures:
+
+```typescript
+test('generates correct output format', async () => {
+  const result = await createHandler(args);
+  
+  expect(result.result).toMatchSnapshot();
+});
+```
+
+### Parameterized Tests
+
+Test multiple scenarios with the same logic:
+
+```typescript
+test.each([
+  ['ECDSA', 'ecdsa-account'],
+  ['ED25519', 'ed25519-account'],
+])('creates account with %s key type', async (keyType, name) => {
+  const args = makeArgs(api, logger, { keyType, name });
+  const result = await createHandler(args);
+  
+  const output = assertOutput(result.result, CreateOutputSchema);
+  expect(output.type).toBe(keyType);
+  expect(output.name).toBe(name);
+});
+```
+
+## Debugging Tests
+
+### Run Tests in Debug Mode
+
+```bash
+# Run with debugging enabled
+node --inspect-brk node_modules/.bin/jest --runInBand
+
+# Or use VS Code debugger with this launch.json:
+{
+  "type": "node",
+  "request": "launch",
+  "name": "Jest Debug",
+  "program": "${workspaceFolder}/node_modules/.bin/jest",
+  "args": ["--runInBand", "--no-cache"],
+  "console": "integratedTerminal"
+}
+```
+
+### Enable Verbose Output
+
+```bash
+jest --verbose --no-coverage
+```
+
+## Related Resources
+
+<CardGroup cols={2}>
+  <Card title="Plugin Development" icon="puzzle-piece" href="/development/plugin-development">
+    Learn how to create plugins
+  </Card>
+  <Card title="Core API Reference" icon="code" href="/development/core-api">
+    API reference for testing
+  </Card>
+  <Card title="Contributing" icon="git-alt" href="/development/contributing">
+    Contribution guidelines
+  </Card>
+  <Card title="Plugin Architecture" icon="sitemap" href="/concepts/plugin-architecture">
+    Understanding the architecture
+  </Card>
+</CardGroup>

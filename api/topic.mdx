@@ -1,0 +1,258 @@
+---
+title: 'Topic Commands'
+description: 'API reference for Hedera Consensus Service topic commands'
+---
+
+## Overview
+
+The topic plugin provides commands for managing Hedera Consensus Service (HCS) topics and messages. Topics are immutable append-only logs used for consensus timestamping and message ordering.
+
+## Commands
+
+### hcli topic create
+
+Create a new Hedera Consensus Service topic.
+
+```bash
+hcli topic create [options]
+```
+
+<ParamField path="--memo" type="string" optional>
+  The memo to attach to the topic
+</ParamField>
+
+<ParamField path="--admin-key" type="string" optional>
+  Admin key of topic. Can be `{accountId}:{privateKey}` pair, account private key in `{ed25519|ecdsa}:private:{private-key}` format, key reference or account alias
+</ParamField>
+
+<ParamField path="--submit-key" type="string" optional>
+  Submit key of topic. Can be `{accountId}:{privateKey}` pair, account ID, account public key in `{ed25519|ecdsa}:public:{public-key}` format, account private key in `{ed25519|ecdsa}:private:{private-key}` format, key reference or account alias
+</ParamField>
+
+<ParamField path="--name" type="string" optional>
+  Define the name for this topic (local alias)
+</ParamField>
+
+<ParamField path="--key-manager" type="string" optional>
+  Key manager to use: `local` or `local_encrypted` (defaults to config setting)
+</ParamField>
+
+**Example:**
+
+```bash
+# Create a topic with memo
+hcli topic create --memo "My application log"
+
+# Create a topic with admin and submit keys
+hcli topic create --memo "Secure topic" \
+  --admin-key "0.0.123:302e020100..." \
+  --submit-key "ed25519:public:abc123..."
+
+# Create and name a topic
+hcli topic create --name my-log --memo "Application events"
+```
+
+---
+
+### hcli topic import
+
+Import an existing topic into state.
+
+```bash
+hcli topic import --topic <topic-id> [options]
+```
+
+<ParamField path="--topic" type="string" required>
+  Topic ID to import (e.g., 0.0.123456)
+</ParamField>
+
+<ParamField path="--name" type="string" optional>
+  Name/alias for the topic
+</ParamField>
+
+**Example:**
+
+```bash
+# Import a topic
+hcli topic import --topic 0.0.123456
+
+# Import with a name
+hcli topic import --topic 0.0.123456 --name my-imported-topic
+```
+
+---
+
+### hcli topic list
+
+List all topics stored in the state.
+
+```bash
+hcli topic list
+```
+
+**Example:**
+
+```bash
+hcli topic list
+```
+
+---
+
+### hcli topic submit-message
+
+Submit a message to a Hedera Consensus Service topic.
+
+```bash
+hcli topic submit-message --topic <topic> --message <message> [options]
+```
+
+<ParamField path="--topic" type="string" required>
+  The topic ID or topic name
+</ParamField>
+
+<ParamField path="--message" type="string" required>
+  Submit a message to the topic
+</ParamField>
+
+<ParamField path="--signer" type="string" optional>
+  Key to sign the message with. Can be `{accountId}:{privateKey}` pair, account private key in `{ed25519|ecdsa}:private:{private-key}` format, key reference or account alias
+</ParamField>
+
+<ParamField path="--key-manager" type="string" optional>
+  Key manager to use: `local` or `local_encrypted` (defaults to config setting)
+</ParamField>
+
+**Example:**
+
+```bash
+# Submit a message to a topic
+hcli topic submit-message --topic my-log --message "Event occurred at 12:00"
+
+# Submit a signed message
+hcli topic submit-message --topic 0.0.123456 \
+  --message "Signed event" \
+  --signer kr_abc123
+```
+
+---
+
+### hcli topic delete
+
+Delete a topic from state. This does not delete the topic from the Hedera network.
+
+```bash
+hcli topic delete --topic <topic>
+```
+
+<ParamField path="--topic" type="string" required>
+  Topic name or topic ID to delete from state
+</ParamField>
+
+**Example:**
+
+```bash
+# Delete a topic
+hcli topic delete --topic my-log
+
+# Delete by ID
+hcli topic delete --topic 0.0.123456
+```
+
+<Warning>
+  This action requires confirmation and cannot be undone.
+</Warning>
+
+---
+
+### hcli topic find-message
+
+Find messages in a topic by sequence number or filters.
+
+```bash
+hcli topic find-message --topic <topic> [options]
+```
+
+<ParamField path="--topic" type="string" required>
+  The topic ID or topic name
+</ParamField>
+
+<ParamField path="--sequence-gt" type="number" optional>
+  Filter by sequence number greater than
+</ParamField>
+
+<ParamField path="--sequence-gte" type="number" optional>
+  Filter by sequence number greater than or equal to
+</ParamField>
+
+<ParamField path="--sequence-lt" type="number" optional>
+  Filter by sequence number less than
+</ParamField>
+
+<ParamField path="--sequence-lte" type="number" optional>
+  Filter by sequence number less than or equal to
+</ParamField>
+
+<ParamField path="--sequence-eq" type="number" optional>
+  Filter by sequence number equal to
+</ParamField>
+
+**Example:**
+
+```bash
+# Find a specific message
+hcli topic find-message --topic my-log --sequence-eq 10
+
+# Find messages in a range
+hcli topic find-message --topic 0.0.123456 \
+  --sequence-gte 100 \
+  --sequence-lte 200
+
+# Find recent messages
+hcli topic find-message --topic my-log --sequence-gt 1000
+```
+
+## Output Schemas
+
+All topic commands output structured JSON when using `--output json`.
+
+### Create Topic Output
+
+<ResponseField name="topicId" type="string">
+  The created topic ID (e.g., 0.0.123456)
+</ResponseField>
+
+<ResponseField name="transactionId" type="string">
+  Transaction ID of the creation transaction
+</ResponseField>
+
+<ResponseField name="consensusTimestamp" type="string">
+  Consensus timestamp of the transaction
+</ResponseField>
+
+<ResponseField name="name" type="string" optional>
+  Local name/alias assigned to the topic
+</ResponseField>
+
+### Submit Message Output
+
+<ResponseField name="topicId" type="string">
+  The topic ID where the message was submitted
+</ResponseField>
+
+<ResponseField name="sequenceNumber" type="number">
+  Sequence number of the submitted message
+</ResponseField>
+
+<ResponseField name="transactionId" type="string">
+  Transaction ID of the message submission
+</ResponseField>
+
+<ResponseField name="consensusTimestamp" type="string">
+  Consensus timestamp when the message was processed
+</ResponseField>
+
+## Related Documentation
+
+- [Topic Plugin Guide](/plugins/topic)
+- [Working with Topics Guide](/guides/working-with-topics)
+- [Core API Reference](/api/core/overview)

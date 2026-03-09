@@ -1,0 +1,426 @@
+---
+title: 'Account Plugin'
+description: 'Create and manage Hedera accounts with the account plugin'
+---
+
+## Overview
+
+The Account plugin provides complete account management for Hedera accounts. Create new accounts, import existing ones, check balances, and manage your account address book.
+
+## Commands
+
+<CardGroup cols={2}>
+  <Card title="create" icon="plus" href="#create">
+    Create a new Hedera account
+  </Card>
+  <Card title="import" icon="download" href="#import">
+    Import an existing account
+  </Card>
+  <Card title="balance" icon="scale-balanced" href="#balance">
+    Get account balance
+  </Card>
+  <Card title="list" icon="list" href="#list">
+    List all accounts
+  </Card>
+  <Card title="view" icon="eye" href="#view">
+    View account details
+  </Card>
+  <Card title="delete" icon="trash" href="#delete">
+    Delete an account from state
+  </Card>
+  <Card title="clear" icon="broom" href="#clear">
+    Clear all accounts
+  </Card>
+</CardGroup>
+
+---
+
+## create
+
+Create a new Hedera account with specified balance and settings.
+
+### Syntax
+
+```bash
+hcli account create --balance <amount> [options]
+```
+
+### Options
+
+<ParamField path="balance" type="string" required>
+  Initial HBAR balance. Default: display units. Add "t" for base units (tinybars).
+  
+  **Examples:**
+  - `100` - 100 HBAR
+  - `100t` - 100 tinybars
+</ParamField>
+
+<ParamField path="name" type="string">
+  Alias for the created account to be used throughout the CLI.
+</ParamField>
+
+<ParamField path="auto-associations" type="number" default="0">
+  Maximum number of automatic token associations allowed.
+</ParamField>
+
+<ParamField path="key-type" type="string" default="ecdsa">
+  Key type for the account. Options: `ecdsa`, `ed25519`. Mutually exclusive with `--key`.
+</ParamField>
+
+<ParamField path="key" type="string">
+  Existing key for the new account. Can be:
+  - ECDSA/ED25519 private or public key
+  - Key reference (`kr_xxx`)
+  - Account alias name
+  
+  Mutually exclusive with `--key-type`.
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted`. Defaults to config setting.
+</ParamField>
+
+### Examples
+
+```bash
+# Create account with 100 HBAR and name
+hcli account create --balance 100 --name alice
+
+# Create with auto-associations
+hcli account create --balance 50 --auto-associations 10 --name bob
+
+# Create with ED25519 key type
+hcli account create --balance 100 --key-type ed25519 --name charlie
+
+# Create with tinybars
+hcli account create --balance 100000000t --name dave
+
+# Create with existing key
+hcli account create --balance 100 --key 302e020100300506032b657004220420... --name eve
+```
+
+### Output
+
+```json
+{
+  "accountId": "0.0.123456",
+  "name": "alice",
+  "type": "ecdsa",
+  "network": "testnet",
+  "transactionId": "0.0.2@1700000000.123456789",
+  "evmAddress": "0x1234567890abcdef...",
+  "publicKey": "302a300506032b6570032100..."
+}
+```
+
+---
+
+## import
+
+Import an existing Hedera account into the CLI.
+
+### Syntax
+
+```bash
+hcli account import --key <accountId:privateKey> [options]
+```
+
+### Options
+
+<ParamField path="key" type="string" required>
+  Private key in `accountId:privateKey` format.
+  
+  **Example:** `0.0.123456:302e020100300506032b657004220420...`
+</ParamField>
+
+<ParamField path="name" type="string">
+  Alias for the imported account.
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted`. Defaults to config setting.
+</ParamField>
+
+### Examples
+
+```bash
+# Import account with name
+hcli account import \
+  --key 0.0.123456:302e020100300506032b657004220420... \
+  --name imported-account
+
+# Import with encrypted key manager
+hcli account import \
+  --key 0.0.789012:302e020100300506032b657004220420... \
+  --name secure-account \
+  --key-manager local_encrypted
+```
+
+### Output
+
+```json
+{
+  "accountId": "0.0.123456",
+  "name": "imported-account",
+  "type": "ecdsa",
+  "network": "testnet",
+  "evmAddress": "0x1234567890abcdef...",
+  "publicKey": "302a300506032b6570032100..."
+}
+```
+
+---
+
+## balance
+
+Retrieve the balance for an account ID or name.
+
+### Syntax
+
+```bash
+hcli account balance --account <id-or-name> [options]
+```
+
+### Options
+
+<ParamField path="account" type="string" required>
+  Account ID or alias of the account present in state.
+  
+  **Examples:**
+  - `alice` (alias)
+  - `0.0.123456` (account ID)
+</ParamField>
+
+<ParamField path="hbar-only" type="boolean" default="false">
+  Show only HBAR balance, exclude token balances.
+</ParamField>
+
+<ParamField path="token" type="string">
+  Show balance for specific token ID or token name only.
+</ParamField>
+
+<ParamField path="raw" type="boolean" default="false">
+  Display balances in raw units (tinybars for HBAR, base units for tokens).
+</ParamField>
+
+### Examples
+
+```bash
+# Get full balance by alias
+hcli account balance --account alice
+
+# Get HBAR balance only
+hcli account balance --account 0.0.123456 --hbar-only
+
+# Get specific token balance
+hcli account balance --account alice --token mytoken
+
+# Get raw balance (tinybars)
+hcli account balance --account alice --raw
+```
+
+### Output
+
+```json
+{
+  "accountId": "0.0.123456",
+  "hbarBalance": "100.50",
+  "tokenBalances": [
+    {
+      "tokenId": "0.0.789012",
+      "balance": "1000.00"
+    }
+  ]
+}
+```
+
+---
+
+## list
+
+List all accounts stored in the address book.
+
+### Syntax
+
+```bash
+hcli account list [options]
+```
+
+### Options
+
+<ParamField path="private" type="boolean" default="false">
+  Include private key reference IDs in the listing.
+</ParamField>
+
+### Examples
+
+```bash
+# List all accounts
+hcli account list
+
+# List with key reference IDs
+hcli account list --private
+```
+
+### Output
+
+```json
+{
+  "accounts": [
+    {
+      "accountId": "0.0.123456",
+      "name": "alice",
+      "type": "ecdsa",
+      "network": "testnet",
+      "evmAddress": "0x1234...",
+      "publicKey": "302a..."
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+---
+
+## view
+
+View detailed information about an account.
+
+### Syntax
+
+```bash
+hcli account view --account <id-or-name>
+```
+
+### Options
+
+<ParamField path="account" type="string" required>
+  Account ID or alias of the account present in state.
+</ParamField>
+
+### Examples
+
+```bash
+# View by alias
+hcli account view --account alice
+
+# View by account ID
+hcli account view --account 0.0.123456
+```
+
+### Output
+
+```json
+{
+  "accountId": "0.0.123456",
+  "name": "alice",
+  "type": "ecdsa",
+  "network": "testnet",
+  "evmAddress": "0x1234567890abcdef...",
+  "publicKey": "302a300506032b6570032100...",
+  "keyRefId": "kr_abc123"
+}
+```
+
+---
+
+## delete
+
+Delete an account from state. This removes the account from the local address book only, not from the Hedera network.
+
+### Syntax
+
+```bash
+hcli account delete --account <id-or-name>
+```
+
+### Options
+
+<ParamField path="account" type="string" required>
+  Account ID or alias of the account present in state.
+</ParamField>
+
+### Examples
+
+```bash
+# Delete by alias
+hcli account delete --account alice
+
+# Delete by account ID
+hcli account delete --account 0.0.123456
+```
+
+<Note>
+  This command requires confirmation before executing.
+</Note>
+
+### Output
+
+```json
+{
+  "accountId": "0.0.123456",
+  "deleted": true
+}
+```
+
+---
+
+## clear
+
+Remove all account information from the address book.
+
+### Syntax
+
+```bash
+hcli account clear
+```
+
+<Warning>
+  This command removes ALL accounts from the address book. This action cannot be undone.
+</Warning>
+
+### Examples
+
+```bash
+hcli account clear
+```
+
+### Output
+
+```json
+{
+  "cleared": true,
+  "accountsRemoved": 5
+}
+```
+
+---
+
+## State Storage
+
+Account data is stored in the `account-accounts` namespace with this structure:
+
+```typescript
+interface AccountData {
+  keyRefId: string;      // Reference to private key in secure storage
+  name: string;          // Unique account name
+  accountId: string;     // Hedera account ID (0.0.xxxxx)
+  type: KeyAlgorithm;    // Key algorithm (ecdsa or ed25519)
+  publicKey: string;     // Public key
+  evmAddress: string;    // EVM address
+  network: 'mainnet' | 'testnet' | 'previewnet' | 'localnet';
+}
+```
+
+## Security
+
+- Private keys stored securely via `KmsService` using `keyRefId` references
+- Two storage modes: `local` (plain text) and `local_encrypted` (AES-256-GCM)
+- No raw private keys in plugin state JSON
+- Default storage mode configurable via config
+
+## See Also
+
+- [Token Plugin](/plugins/token) - Create and manage tokens
+- [HBAR Plugin](/plugins/hbar) - Transfer HBAR
+- [Configuration](/configuration) - Configure key manager and network settings

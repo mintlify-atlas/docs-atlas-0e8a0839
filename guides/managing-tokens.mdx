@@ -1,0 +1,524 @@
+---
+title: Managing Tokens
+description: Complete guide to creating, minting, and transferring fungible tokens and NFTs on Hedera
+---
+
+This guide covers token management on Hedera, including fungible tokens (FT) and non-fungible tokens (NFT). You'll learn how to create tokens, mint supply, associate accounts, and transfer tokens.
+
+## Prerequisites
+
+- Hiero CLI installed and configured
+- Operator account with at least 2 HBAR
+- At least one additional account for testing
+
+## Creating Fungible Tokens
+
+<Steps>
+  <Step title="Create a basic fungible token">
+    Create a simple fungible token with initial supply:
+
+    ```bash
+    hcli token create-ft \
+      --token-name "My Token" \
+      --symbol "MTK" \
+      --treasury alice \
+      --decimals 2 \
+      --initial-supply 1000000 \
+      --supply-type INFINITE \
+      --name mytoken
+    ```
+
+    **Expected output:**
+    ```
+    ✅ Token created successfully: 0.0.234567
+       Name: My Token (MTK)
+       Treasury: alice (0.0.123456)
+       Decimals: 2
+       Initial Supply: 1000000
+       Supply Type: INFINITE
+       Network: testnet
+       Transaction ID: 0.0.123456@1700000000.123456789
+    ```
+
+    <Tip>
+      The `--name` parameter creates an alias for the token, allowing you to reference it by name in future commands instead of using the token ID.
+    </Tip>
+  </Step>
+
+  <Step title="Create a token with finite supply">
+    For tokens with a maximum cap:
+
+    ```bash
+    hcli token create-ft \
+      --token-name "Limited Token" \
+      --symbol "LTK" \
+      --treasury alice \
+      --decimals 8 \
+      --initial-supply 1000000 \
+      --supply-type FINITE \
+      --max-supply 10000000 \
+      --name limited-token
+    ```
+
+    <Warning>
+      Once a token is created with `FINITE` supply and a max supply, the maximum cannot be changed. Plan your tokenomics carefully.
+    </Warning>
+  </Step>
+
+  <Step title="Verify token creation">
+    List your tokens and view details:
+
+    ```bash
+    # List all tokens
+    hcli token list
+
+    # View specific token details
+    hcli token view --token mytoken
+    ```
+
+    **Expected output:**
+    ```
+    Token ID: 0.0.234567
+    Name: My Token
+    Symbol: MTK
+    Type: FUNGIBLE_COMMON
+    Treasury: 0.0.123456
+    Total Supply: 1000000
+    Decimals: 2
+    Supply Type: INFINITE
+    ```
+  </Step>
+</Steps>
+
+## Creating NFT Collections
+
+<Steps>
+  <Step title="Create an NFT collection">
+    NFT collections are created differently than fungible tokens:
+
+    ```bash
+    hcli token create-nft \
+      --token-name "My NFT Collection" \
+      --symbol "MNFT" \
+      --treasury alice \
+      --supply-type FINITE \
+      --max-supply 1000 \
+      --supply-key alice \
+      --name my-nft-collection
+    ```
+
+    **Note:** NFT collections have no decimals or initial supply. Individual NFTs are minted separately.
+  </Step>
+
+  <Step title="Mint NFTs to the collection">
+    Mint individual NFTs with unique metadata:
+
+    ```bash
+    hcli token mint-nft \
+      --token my-nft-collection \
+      --metadata "First NFT in collection" \
+      --supply-key alice
+    ```
+
+    **Expected output:**
+    ```
+    ✅ NFT mint successful!
+       Token ID: 0.0.345678
+       Serial Number: 1
+       Transaction ID: 0.0.123456@1700000000.123456789
+    ```
+
+    <Tip>
+      Each minted NFT receives a unique serial number. The first NFT is serial #1, the second is #2, and so on.
+    </Tip>
+  </Step>
+
+  <Step title="Mint multiple NFTs">
+    Mint several NFTs to the same collection:
+
+    ```bash
+    # Mint NFT #2
+    hcli token mint-nft \
+      --token my-nft-collection \
+      --metadata "Second NFT - Rare" \
+      --supply-key alice
+
+    # Mint NFT #3
+    hcli token mint-nft \
+      --token my-nft-collection \
+      --metadata "Third NFT - Epic" \
+      --supply-key alice
+    ```
+  </Step>
+</Steps>
+
+## Minting Additional Fungible Tokens
+
+Increase the supply of existing fungible tokens:
+
+```bash
+hcli token mint-ft \
+  --token mytoken \
+  --amount 500000 \
+  --supply-key alice
+```
+
+**Expected output:**
+```
+✅ FT mint successful!
+   Token ID: 0.0.234567
+   Amount minted: 500000
+   Transaction ID: 0.0.123456@1700000000.123456789
+```
+
+### Amount Formats for Minting
+
+```bash
+# Display units (multiplied by decimals)
+hcli token mint-ft --token mytoken --amount 1000 --supply-key alice
+
+# Base units (raw amount, use 't' suffix)
+hcli token mint-ft --token mytoken --amount 100000t --supply-key alice
+```
+
+<Tip>
+  For a token with 2 decimals, `--amount 100` mints 10000 base units (100 × 10²), while `--amount 10000t` mints exactly 10000 base units.
+</Tip>
+
+## Token Association
+
+Before an account can receive tokens, it must be associated with the token:
+
+<Steps>
+  <Step title="Associate an account with a token">
+    ```bash
+    hcli token associate \
+      --token mytoken \
+      --account bob
+    ```
+
+    **Expected output:**
+    ```
+    ✅ Token association successful!
+       Token: mytoken (0.0.234567)
+       Account: bob (0.0.789012)
+       Transaction ID: 0.0.789012@1700000000.123456789
+    ```
+  </Step>
+
+  <Step title="Associate with account-id:key pair">
+    For accounts not in your registry:
+
+    ```bash
+    hcli token associate \
+      --token mytoken \
+      --account 0.0.999888:302e020100300506032b657004220420...
+    ```
+  </Step>
+</Steps>
+
+<Warning>
+  Token association costs approximately 0.05 HBAR in transaction fees. The account being associated must have sufficient HBAR.
+</Warning>
+
+## Transferring Fungible Tokens
+
+<Steps>
+  <Step title="Transfer tokens between accounts">
+    ```bash
+    hcli token transfer-ft \
+      --token mytoken \
+      --from alice \
+      --to bob \
+      --amount 100
+    ```
+
+    **Expected output:**
+    ```
+    ✅ Token transfer successful!
+       Token: mytoken (0.0.234567)
+       From: alice (0.0.123456)
+       To: bob (0.0.789012)
+       Amount: 100.00
+       Transaction ID: 0.0.123456@1700000000.123456789
+    ```
+  </Step>
+
+  <Step title="Verify the transfer">
+    Check token balances:
+
+    ```bash
+    # View Alice's balance
+    hcli account balance --account alice
+
+    # View Bob's balance
+    hcli account balance --account bob
+    ```
+
+    **Expected output for Bob:**
+    ```
+    Account: bob (0.0.789012)
+    HBAR Balance: 0.95000000 ℏ
+
+    Token Balances:
+    Token ID      Symbol    Balance
+    ─────────────────────────────────
+    0.0.234567    MTK       100.00
+
+    Total tokens: 1
+    ```
+  </Step>
+</Steps>
+
+## Transferring NFTs
+
+<Steps>
+  <Step title="Transfer a single NFT">
+    ```bash
+    hcli token transfer-nft \
+      --token my-nft-collection \
+      --from alice \
+      --to bob \
+      --serials 1
+    ```
+
+    **Expected output:**
+    ```
+    ✅ NFT transfer successful!
+       Token: my-nft-collection (0.0.345678)
+       From: alice (0.0.123456)
+       To: bob (0.0.789012)
+       Serial Numbers: 1
+       Transaction ID: 0.0.123456@1700000000.123456789
+    ```
+  </Step>
+
+  <Step title="Transfer multiple NFTs">
+    Transfer up to 10 NFTs in a single transaction:
+
+    ```bash
+    hcli token transfer-nft \
+      --token my-nft-collection \
+      --from alice \
+      --to bob \
+      --serials 1,2,3
+    ```
+
+    <Warning>
+      Hedera limits NFT transfers to 10 serial numbers per transaction. For larger batches, split into multiple transactions.
+    </Warning>
+  </Step>
+</Steps>
+
+## Advanced Token Creation from File
+
+Create tokens with complex configurations using JSON files:
+
+<Steps>
+  <Step title="Create a token definition file">
+    Create `token-config.json`:
+
+    ```json
+    {
+      "name": "advanced-token",
+      "symbol": "ADV",
+      "decimals": 8,
+      "supplyType": "finite",
+      "initialSupply": "1000000",
+      "maxSupply": "10000000",
+      "treasuryKey": "alice",
+      "adminKey": "alice",
+      "supplyKey": "alice",
+      "memo": "Advanced token with custom fees",
+      "associations": ["bob", "charlie"],
+      "customFees": [
+        {
+          "type": "fixed",
+          "amount": 1,
+          "unitType": "HBAR",
+          "collectorId": "0.0.123456",
+          "exempt": false
+        }
+      ]
+    }
+    ```
+  </Step>
+
+  <Step title="Create the token from the file">
+    ```bash
+    hcli token create-ft-from-file --file token-config.json
+    ```
+
+    This automatically:
+    - Creates the token with specified configuration
+    - Associates all accounts listed in the `associations` array
+    - Configures custom fees
+  </Step>
+</Steps>
+
+## Real-World Example: Token Distribution System
+
+From the CLI test suite:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Setup
+hcli network use --global testnet
+hcli network set-operator --operator "${OPERATOR}" --network testnet
+
+# Create accounts
+echo "Creating accounts..."
+hcli account create --name alice --balance 1.0
+hcli account create --name bob --balance 1.0
+hcli account create --name charlie --balance 1.0
+
+# Create tokens for each account
+for account in alice bob charlie; do
+  token_name="${account}-token"
+  echo "Creating token for ${account}..."
+  
+  hcli token create-ft \
+    --name "${token_name}" \
+    --token-name "${account} TOKEN" \
+    --symbol "TT" \
+    --treasury "${account}" \
+    --initial-supply 300 \
+    --admin-key "${account}"
+done
+
+# Cross-distribute tokens
+echo "Distributing tokens..."
+for sender in alice bob charlie; do
+  sender_token="${sender}-token"
+  
+  for receiver in alice bob charlie; do
+    if [ "${sender}" != "${receiver}" ]; then
+      echo "Associating ${sender_token} with ${receiver}..."
+      hcli token associate --token "${sender_token}" --account "${receiver}"
+      
+      echo "Transferring from ${sender} to ${receiver}..."
+      hcli token transfer-ft \
+        --token "${sender_token}" \
+        --from "${sender}" \
+        --to "${receiver}" \
+        --amount 100
+    fi
+  done
+done
+
+# Show final balances
+echo "Final token balances:"
+for account in alice bob charlie; do
+  echo "\n${account}'s balance:"
+  hcli account balance --account "${account}"
+done
+```
+
+## Token Keys Explained
+
+Tokens can have various keys for different operations:
+
+- **Admin Key**: Can modify token properties (pause, KYC requirements, etc.)
+- **Supply Key**: Can mint new tokens or burn existing ones
+- **Wipe Key**: Can remove tokens from accounts
+- **KYC Key**: Can grant/revoke KYC status for accounts
+- **Freeze Key**: Can freeze/unfreeze token transfers for accounts
+- **Pause Key**: Can pause all token operations
+- **Fee Schedule Key**: Can modify custom fee schedules
+
+```bash
+hcli token create-ft \
+  --token-name "Secure Token" \
+  --symbol "SEC" \
+  --treasury alice \
+  --decimals 2 \
+  --initial-supply 1000000 \
+  --supply-type FINITE \
+  --max-supply 10000000 \
+  --admin-key alice \
+  --supply-key alice \
+  --wipe-key alice \
+  --name secure-token
+```
+
+## Viewing Token Information
+
+```bash
+# View all your tokens
+hcli token list
+
+# View token details from Mirror Node
+hcli token view --token mytoken
+
+# View specific NFT
+hcli token view --token my-nft-collection --serial 1
+
+# Show token keys
+hcli token list --keys
+```
+
+## Common Issues and Solutions
+
+### Token Association Required
+
+```
+Error: Account must be associated with token before receiving transfers
+```
+
+**Solution:**
+```bash
+hcli token associate --token mytoken --account bob
+```
+
+### Insufficient Token Balance
+
+```
+Error: Insufficient token balance for transfer
+```
+
+**Solution:** Check balance first:
+```bash
+hcli account balance --account alice
+```
+
+### Exceeded Maximum Supply
+
+```
+Error: Cannot mint tokens - would exceed maximum supply
+```
+
+**Solution:** For finite supply tokens, minting is limited by `maxSupply`.
+
+## Best Practices
+
+1. **Always associate before transferring**
+   ```bash
+   hcli token associate --token mytoken --account recipient
+   hcli token transfer-ft --token mytoken --from sender --to recipient --amount 100
+   ```
+
+2. **Use aliases for better management**
+   ```bash
+   # Instead of remembering 0.0.234567
+   hcli token create-ft ... --name my-project-token
+   hcli token transfer-ft --token my-project-token ...
+   ```
+
+3. **Test with small amounts first**
+   ```bash
+   hcli token transfer-ft --token mytoken --from alice --to bob --amount 1
+   ```
+
+4. **Keep supply keys secure**
+   ```bash
+   # Use encrypted storage for production tokens
+   hcli config set -o default_key_manager -v local_encrypted
+   ```
+
+## Next Steps
+
+- [Deploy ERC-20 contracts](/guides/deploying-contracts)
+- [Use tokens in CI/CD workflows](/guides/ci-cd-integration)
+- [Set up a local network for testing](/guides/using-localnet)

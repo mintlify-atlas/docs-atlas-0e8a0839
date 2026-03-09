@@ -1,0 +1,158 @@
+---
+title: Introduction to Hiero CLI
+description: A powerful command-line interface for managing and interacting with the Hedera network
+---
+
+## What is Hiero CLI?
+
+Hiero CLI is a powerful and intuitive command-line interface designed to streamline your interactions with the Hedera network. Whether you're a developer setting up test environments, automating network-related tasks, or exploring the capabilities of Hedera mainnet and testnet, Hiero CLI is your one-stop solution.
+
+<Note>
+  The CLI elegantly addresses the complexities associated with distributed ledger technologies, making it easy to interact with the Hedera network directly from your terminal.
+</Note>
+
+## Key Benefits
+
+<CardGroup cols={2}>
+  <Card title="Simplified Workflow" icon="terminal">
+    Execute complex blockchain operations with simple, intuitive commands. No need to write custom scripts or manage SDK boilerplate.
+  </Card>
+  
+  <Card title="Production Ready" icon="shield-check">
+    Built-in security features including encrypted key storage (AES-256-GCM), secure credential management, and isolated state management.
+  </Card>
+  
+  <Card title="Multi-Network Support" icon="network-wired">
+    Seamlessly switch between mainnet, testnet, previewnet, and localnet. Configure separate operators for each network.
+  </Card>
+  
+  <Card title="Extensible Architecture" icon="puzzle-piece">
+    Plugin-based architecture allows you to extend the CLI with custom functionality. Enable or disable plugins based on your needs.
+  </Card>
+</CardGroup>
+
+## What Can You Do?
+
+Hiero CLI simplifies the process of executing actions such as:
+
+- **Account Management**: Create new accounts, import existing ones, check balances, and manage credentials
+- **HBAR Transfers**: Send HBAR between accounts with support for memos and custom payers
+- **Token Operations**: Create, associate, and transfer fungible and non-fungible tokens (NFTs)
+- **Smart Contracts**: Compile, deploy, and interact with Solidity smart contracts on Hedera
+- **Topics**: Create and manage Hedera Consensus Service (HCS) topics and messages
+- **Network Configuration**: Switch networks, manage operator credentials, and check network health
+
+All of this functionality is available directly from the command line, significantly reducing the barrier to entry for developers working on Hedera-based projects.
+
+## Who is Hiero CLI For?
+
+<Tabs>
+  <Tab title="Developers">
+    Perfect for developers who need to:
+    - Quickly test Hedera features during development
+    - Set up test environments with accounts and tokens
+    - Automate deployment workflows
+    - Debug smart contracts and transactions
+    - Integrate Hedera operations into CI/CD pipelines
+  </Tab>
+  
+  <Tab title="DevOps Engineers">
+    Ideal for DevOps teams looking to:
+    - Automate infrastructure setup on Hedera
+    - Script deployment and configuration tasks
+    - Monitor account balances and network health
+    - Manage multiple network environments
+    - Integrate with existing automation tools
+  </Tab>
+  
+  <Tab title="Blockchain Enthusiasts">
+    Great for anyone wanting to:
+    - Explore Hedera network capabilities
+    - Learn about distributed ledger technologies
+    - Experiment with tokens and smart contracts
+    - Interact with the network without writing code
+  </Tab>
+</Tabs>
+
+## Core Features
+
+### Plugin Architecture
+
+Hiero CLI is built on a flexible plugin system that provides:
+
+- **Account Plugin**: Complete account lifecycle management
+- **Token Plugin**: Fungible and non-fungible token operations
+- **HBAR Plugin**: Native cryptocurrency transfers
+- **Contract Plugin**: Smart contract compilation and deployment
+- **Network Plugin**: Network switching and operator management
+- **Config Plugin**: CLI configuration and preferences
+- **And more**: Credentials, topics, ERC-20/721 interactions
+
+### Dual Output Modes
+
+Every command supports two output formats:
+
+```bash
+# Human-readable output (default)
+hcli account balance --account myaccount
+
+# JSON output for scripting and automation
+hcli account balance --account myaccount --format json
+```
+
+### Global Flags
+
+Powerful global flags work with any command:
+
+- `--network` / `-N`: Override the default network for a single command
+- `--payer` / `-P`: Use a different account to pay transaction fees
+- `--format`: Choose between human-readable or JSON output
+- `--confirm`: Skip interactive confirmation prompts
+
+<Tip>
+  Global flags allow you to execute operations on different networks without changing your default configuration:
+  
+  ```bash
+  hcli hbar transfer --to 0.0.123456 --amount 10 --network mainnet
+  ```
+</Tip>
+
+## Version
+
+Current version: **0.13.0**
+
+<Note>
+  Hiero CLI requires **Node.js 18.0.0 or higher** to run.
+</Note>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Install Hiero CLI via npm, Homebrew, or build from source
+  </Card>
+  
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Get from zero to your first transaction in under 5 minutes
+  </Card>
+  
+  <Card title="Configuration" icon="gear" href="/configuration">
+    Learn how to configure networks, operators, and security settings
+  </Card>
+  
+  <Card title="GitHub Repository" icon="github" href="https://github.com/hiero-ledger/hiero-cli">
+    View source code, report issues, and contribute
+  </Card>
+</CardGroup>
+
+## Community & Support
+
+<CardGroup cols={2}>
+  <Card title="Report Issues" icon="bug" href="https://github.com/hiero-ledger/hiero-cli/issues">
+    Found a bug or have a feature request? Let us know on GitHub.
+  </Card>
+  
+  <Card title="Contributing" icon="code-pull-request" href="https://github.com/hiero-ledger/hiero-cli/blob/main/CONTRIBUTING.md">
+    Contributions are welcome! Check out our contributing guidelines.
+  </Card>
+</CardGroup>

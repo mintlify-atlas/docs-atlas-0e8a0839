@@ -1,0 +1,623 @@
+---
+title: 'Core Services'
+description: 'Detailed API reference for all Core API services'
+---
+
+## Overview
+
+Core services provide the building blocks for interacting with Hedera networks. All services are accessible via the `CoreApi` interface injected into plugin command handlers.
+
+## Account Service
+
+Handles Hedera account creation and management operations.
+
+### Interface
+
+```typescript
+interface AccountService {
+  createAccount(params: CreateAccountParams): Promise<AccountCreateResult>;
+  getAccountInfo(accountId: string): Promise<AccountInfoQuery>;
+  getAccountBalance(
+    accountId: string,
+    tokenId?: string
+  ): Promise<AccountBalanceQuery>;
+}
+```
+
+### createAccount
+
+Create a new Hedera account.
+
+<ParamField path="params" type="CreateAccountParams" required>
+  Account creation parameters
+  
+  <Expandable title="CreateAccountParams">
+    <ParamField path="balanceRaw" type="bigint" required>
+      Initial balance in tinybars (1 HBAR = 100,000,000 tinybars)
+    </ParamField>
+    
+    <ParamField path="publicKey" type="string" required>
+      Public key for the account (hex format)
+    </ParamField>
+    
+    <ParamField path="keyType" type="'ECDSA' | 'ED25519'" optional>
+      Key algorithm type (defaults to ECDSA)
+    </ParamField>
+    
+    <ParamField path="maxAutoAssociations" type="number" optional>
+      Maximum automatic token associations (default: 0)
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ResponseField name="return" type="Promise<AccountCreateResult>">
+  <Expandable title="AccountCreateResult">
+    <ResponseField name="transaction" type="AccountCreateTransaction">
+      The account creation transaction (ready to execute)
+    </ResponseField>
+    
+    <ResponseField name="publicKey" type="string">
+      Public key of the created account
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+**Example:**
+
+```typescript
+const result = await api.account.createAccount({
+  balanceRaw: 100000000n,  // 1 HBAR
+  publicKey: '302e020100300506032b6570...',
+  keyType: 'ECDSA',
+  maxAutoAssociations: 10,
+});
+
+const executed = await api.txExecution.signAndExecute(result.transaction);
+console.log('Account created:', executed.accountId);
+```
+
+---
+
+## Token Service
+
+Handles Hedera Token Service (HTS) operations for fungible and non-fungible tokens.
+
+### Interface
+
+```typescript
+interface TokenService {
+  createTokenTransaction(params: TokenCreateParams): TokenCreateTransaction;
+  createTokenAssociationTransaction(params: TokenAssociationParams): TokenAssociateTransaction;
+  createTransferTransaction(params: TokenTransferParams): TransferTransaction;
+  createMintTransaction(params: TokenMintParams): TokenMintTransaction;
+  createNftTransferTransaction(params: NftTransferParams): TransferTransaction;
+}
+```
+
+### createTokenTransaction
+
+Create a token creation transaction.
+
+<ParamField path="params" type="TokenCreateParams" required>
+  <Expandable title="TokenCreateParams">
+    <ParamField path="name" type="string" required>
+      Token name (max 100 characters)
+    </ParamField>
+    
+    <ParamField path="symbol" type="string" required>
+      Token symbol (max 20 characters)
+    </ParamField>
+    
+    <ParamField path="treasuryId" type="string" required>
+      Treasury account ID
+    </ParamField>
+    
+    <ParamField path="tokenType" type="'FUNGIBLE_COMMON' | 'NON_FUNGIBLE_UNIQUE'" required>
+      Token type
+    </ParamField>
+    
+    <ParamField path="decimals" type="number" optional>
+      Decimals for fungible tokens (default: 0)
+    </ParamField>
+    
+    <ParamField path="initialSupplyRaw" type="bigint" optional>
+      Initial supply in base units (for fungible tokens)
+    </ParamField>
+    
+    <ParamField path="supplyType" type="'FINITE' | 'INFINITE'" required>
+      Supply type
+    </ParamField>
+    
+    <ParamField path="maxSupplyRaw" type="bigint" optional>
+      Maximum supply (required for FINITE)
+    </ParamField>
+    
+    <ParamField path="adminPublicKey" type="PublicKey" required>
+      Admin key (from Hedera SDK)
+    </ParamField>
+    
+    <ParamField path="supplyPublicKey" type="PublicKey" optional>
+      Supply key for minting/burning
+    </ParamField>
+    
+    <ParamField path="memo" type="string" optional>
+      Token memo (max 100 characters)
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Example:**
+
+```typescript
+const tokenTx = api.token.createTokenTransaction({
+  name: 'My Token',
+  symbol: 'MTK',
+  treasuryId: '0.0.123456',
+  tokenType: 'FUNGIBLE_COMMON',
+  decimals: 8,
+  initialSupplyRaw: 1000000n,
+  supplyType: 'INFINITE',
+  adminPublicKey: PublicKey.fromString(publicKeyHex),
+});
+
+const result = await api.txExecution.signAndExecute(tokenTx);
+console.log('Token created:', result.tokenId);
+```
+
+### createTransferTransaction
+
+Create a fungible token transfer transaction.
+
+<ParamField path="params" type="TokenTransferParams" required>
+  <Expandable title="TokenTransferParams">
+    <ParamField path="tokenId" type="string" required>
+      Token ID (0.0.xxx)
+    </ParamField>
+    
+    <ParamField path="fromAccountId" type="string" required>
+      Sender account ID
+    </ParamField>
+    
+    <ParamField path="toAccountId" type="string" required>
+      Receiver account ID
+    </ParamField>
+    
+    <ParamField path="amount" type="bigint" required>
+      Amount in base units
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Example:**
+
+```typescript
+const transferTx = api.token.createTransferTransaction({
+  tokenId: '0.0.789',
+  fromAccountId: '0.0.123',
+  toAccountId: '0.0.456',
+  amount: 100n,
+});
+
+const result = await api.txExecution.signAndExecuteWith(
+  transferTx,
+  { keyRefId: 'kr_sender' }
+);
+```
+
+---
+
+## Topic Service
+
+Manages Hedera Consensus Service (HCS) topics and messages.
+
+### Interface
+
+```typescript
+interface TopicService {
+  createTopicTransaction(params: TopicCreateParams): TopicCreateTransaction;
+  submitMessageTransaction(params: SubmitMessageParams): TopicMessageSubmitTransaction;
+}
+```
+
+### createTopicTransaction
+
+<ParamField path="params" type="TopicCreateParams" required>
+  <Expandable title="TopicCreateParams">
+    <ParamField path="memo" type="string" optional>
+      Topic memo (max 100 characters)
+    </ParamField>
+    
+    <ParamField path="adminKey" type="PublicKey" optional>
+      Admin key for topic updates
+    </ParamField>
+    
+    <ParamField path="submitKey" type="PublicKey" optional>
+      Submit key required for message submission
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Example:**
+
+```typescript
+const topicTx = api.topic.createTopicTransaction({
+  memo: 'Application log',
+  adminKey: PublicKey.fromString(adminKeyHex),
+});
+
+const result = await api.txExecution.signAndExecute(topicTx);
+console.log('Topic created:', result.topicId);
+```
+
+---
+
+## Transaction Execution Service
+
+Handles transaction signing and execution with automatic operator management.
+
+### Interface
+
+```typescript
+interface TxExecutionService {
+  signAndExecute(transaction: HederaTransaction): Promise<TransactionResult>;
+  signAndExecuteWith(
+    tx: HederaTransaction,
+    signer: SignerRef
+  ): Promise<TransactionResult>;
+  freezeTx(transaction: HederaTransaction): HederaTransaction;
+}
+```
+
+### signAndExecute
+
+Sign with the current operator and execute a transaction.
+
+<ParamField path="transaction" type="HederaTransaction" required>
+  Any Hedera SDK transaction
+</ParamField>
+
+<ResponseField name="return" type="Promise<TransactionResult>">
+  <Expandable title="TransactionResult">
+    <ResponseField name="transactionId" type="string">
+      Transaction ID
+    </ResponseField>
+    
+    <ResponseField name="success" type="boolean">
+      Whether the transaction succeeded
+    </ResponseField>
+    
+    <ResponseField name="receipt" type="TransactionReceipt">
+      Transaction receipt from Hedera
+    </ResponseField>
+    
+    <ResponseField name="accountId" type="string" optional>
+      Created account ID (for account creation)
+    </ResponseField>
+    
+    <ResponseField name="tokenId" type="string" optional>
+      Created token ID (for token creation)
+    </ResponseField>
+    
+    <ResponseField name="topicId" type="string" optional>
+      Created topic ID (for topic creation)
+    </ResponseField>
+    
+    <ResponseField name="topicSequenceNumber" type="number" optional>
+      Message sequence number (for topic messages)
+    </ResponseField>
+    
+    <ResponseField name="consensusTimestamp" type="string">
+      Consensus timestamp
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### signAndExecuteWith
+
+Sign with a specific key and execute a transaction.
+
+<ParamField path="signer" type="SignerRef" required>
+  <Expandable title="SignerRef">
+    <ParamField path="keyRefId" type="string" optional>
+      Key reference ID (e.g., 'kr_abc123')
+    </ParamField>
+    
+    <ParamField path="publicKey" type="string" optional>
+      Public key hex (alternative to keyRefId)
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+**Example:**
+
+```typescript
+// Sign with operator
+const result1 = await api.txExecution.signAndExecute(transaction);
+
+// Sign with specific key
+const result2 = await api.txExecution.signAndExecuteWith(
+  transaction,
+  { keyRefId: 'kr_mykey' }
+);
+```
+
+---
+
+## State Service
+
+Provides namespaced persistent storage using Zustand.
+
+### Interface
+
+```typescript
+interface StateService {
+  get<T>(namespace: string, key: string): T | undefined;
+  set<T>(namespace: string, key: string, value: T): void;
+  has(namespace: string, key: string): boolean;
+  delete(namespace: string, key: string): void;
+  clear(namespace: string): void;
+  list<T>(namespace: string): T[];
+  getNamespaces(): string[];
+  getKeys(namespace: string): string[];
+  subscribe<T>(namespace: string, callback: (data: T[]) => void): () => void;
+}
+```
+
+**Example:**
+
+```typescript
+// Store data
+api.state.set('my-plugin', 'user-123', {
+  name: 'Alice',
+  accountId: '0.0.123456',
+});
+
+// Retrieve data
+const user = api.state.get('my-plugin', 'user-123');
+
+// List all data in namespace
+const allUsers = api.state.list('my-plugin');
+
+// Subscribe to changes
+const unsubscribe = api.state.subscribe('my-plugin', (data) => {
+  console.log('State updated:', data);
+});
+```
+
+---
+
+## Mirror Node Service
+
+Query account, token, topic, and transaction data from Hedera Mirror Node.
+
+### Interface
+
+```typescript
+interface HederaMirrornodeService {
+  // Account operations
+  getAccount(accountId: string): Promise<AccountResponse>;
+  getAccountHBarBalance(accountId: string): Promise<bigint>;
+  getAccountTokenBalances(
+    accountId: string,
+    tokenId?: string
+  ): Promise<TokenBalancesResponse>;
+  
+  // Token operations
+  getTokenInfo(tokenId: string): Promise<TokenInfo>;
+  getNftInfo(tokenId: string, serialNumber: number): Promise<NftInfo>;
+  
+  // Topic operations
+  getTopicInfo(topicId: string): Promise<TopicInfo>;
+  getTopicMessages(
+    queryParams: TopicMessagesQueryParams
+  ): Promise<TopicMessagesResponse>;
+  
+  // Transaction operations
+  getTransactionRecord(
+    transactionId: string,
+    nonce?: number
+  ): Promise<TransactionDetailsResponse>;
+  
+  // Contract operations
+  getContractInfo(contractId: string): Promise<ContractInfo>;
+  
+  // Network operations
+  getExchangeRate(timestamp?: string): Promise<ExchangeRateResponse>;
+}
+```
+
+**Examples:**
+
+```typescript
+// Get account balance
+const balance = await api.mirror.getAccountHBarBalance('0.0.123456');
+console.log(`Balance: ${balance} tinybars`);
+
+// Get token balances
+const tokens = await api.mirror.getAccountTokenBalances('0.0.123456');
+tokens.balances.forEach(b => {
+  console.log(`Token ${b.token_id}: ${b.balance}`);
+});
+
+// Get topic messages
+const messages = await api.mirror.getTopicMessages({
+  topicId: '0.0.789',
+  limit: 10,
+});
+```
+
+---
+
+## Network Service
+
+Manage network selection and per-network operators.
+
+### Interface
+
+```typescript
+interface NetworkService {
+  getCurrentNetwork(): SupportedNetwork;
+  setNetwork(network: SupportedNetwork): void;
+  getAvailableNetworks(): string[];
+  getNetworkConfig(network: string): NetworkConfig;
+  switchNetwork(network: SupportedNetwork): void;
+  setOperator(
+    network: SupportedNetwork,
+    operator: { accountId: string; keyRefId: string }
+  ): void;
+  getOperator(
+    network: SupportedNetwork
+  ): { accountId: string; keyRefId: string } | null;
+  hasAnyOperator(): boolean;
+}
+```
+
+**Example:**
+
+```typescript
+// Get current network
+const network = api.network.getCurrentNetwork();
+
+// Switch network
+api.network.switchNetwork('testnet');
+
+// Set operator for network
+api.network.setOperator('testnet', {
+  accountId: '0.0.123456',
+  keyRefId: 'kr_mykey',
+});
+
+// Get operator
+const operator = api.network.getOperator('testnet');
+```
+
+---
+
+## KMS Service
+
+Secure key management with local and encrypted storage.
+
+### Interface
+
+```typescript
+interface KmsService {
+  createLocalPrivateKey(
+    keyType: KeyAlgorithm,
+    labels?: string[]
+  ): { keyRefId: string; publicKey: string };
+  
+  importPrivateKey(
+    keyType: KeyAlgorithm,
+    privateKey: string,
+    labels?: string[]
+  ): { keyRefId: string; publicKey: string };
+  
+  getPublicKey(keyRefId: string): string | null;
+  getSignerHandle(keyRefId: string): KmsSignerService;
+  findByPublicKey(publicKey: string): string | null;
+  
+  list(): Array<{
+    keyRefId: string;
+    type: CredentialType;
+    publicKey: string;
+    labels?: string[];
+  }>;
+  
+  remove(keyRefId: string): void;
+  createClient(network: SupportedNetwork): Client;
+  signTransaction(transaction: HederaTransaction, keyRefId: string): Promise<void>;
+}
+```
+
+**Example:**
+
+```typescript
+// Create a new key
+const keyPair = api.kms.createLocalPrivateKey('ECDSA', ['my-app']);
+console.log('Key created:', keyPair.keyRefId);
+console.log('Public key:', keyPair.publicKey);
+
+// Import existing key
+const imported = api.kms.importPrivateKey(
+  'ED25519',
+  'abc123...',
+  ['imported']
+);
+
+// List all keys
+const keys = api.kms.list();
+keys.forEach(k => {
+  console.log(`${k.keyRefId}: ${k.publicKey}`);
+});
+
+// Remove key
+api.kms.remove('kr_oldkey');
+```
+
+---
+
+## Config Service
+
+Access and modify CLI configuration options.
+
+### Interface
+
+```typescript
+interface ConfigService {
+  listOptions(): ConfigOptionDescriptor[];
+  getOption<T = boolean | number | string>(name: string): T;
+  setOption(name: string, value: boolean | number | string): void;
+}
+```
+
+**Example:**
+
+```typescript
+// List all options
+const options = api.config.listOptions();
+
+// Get specific option
+const keyManager = api.config.getOption<string>('default_key_manager');
+
+// Set option
+api.config.setOption('log_level', 'debug');
+```
+
+---
+
+## Logger Service
+
+Structured logging with configurable levels.
+
+### Interface
+
+```typescript
+type LogLevel = 'silent' | 'error' | 'warn' | 'info' | 'debug';
+
+interface Logger {
+  info(message: string): void;
+  error(message: string): void;
+  warn(message: string): void;
+  debug(message: string): void;
+  setLevel(level: LogLevel): void;
+}
+```
+
+**Example:**
+
+```typescript
+api.logger.info('Processing request');
+api.logger.warn('Rate limit approaching');
+api.logger.error('Operation failed');
+api.logger.debug('Detailed debug info');
+
+// Set log level
+api.logger.setLevel('debug');
+```
+
+## Related Documentation
+
+- [Core API Overview](/api/core/overview)
+- [Core Types](/api/core/types)
+- [Core Schemas](/api/core/schemas)
+- [Plugin Development](/development/plugin-development)

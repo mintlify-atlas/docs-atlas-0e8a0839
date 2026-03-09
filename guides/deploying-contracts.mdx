@@ -1,0 +1,527 @@
+---
+title: Deploying Smart Contracts
+description: Complete guide to compiling and deploying Solidity smart contracts on Hedera
+---
+
+This guide covers compiling Solidity smart contracts and deploying them to the Hedera network using Hiero CLI.
+
+## Prerequisites
+
+- Hiero CLI installed and configured
+- Operator account with at least 5 HBAR (for contract deployment)
+- Basic understanding of Solidity smart contracts
+
+## Quick Start with Built-in Templates
+
+Hiero CLI includes pre-built ERC-20 and ERC-721 contract templates:
+
+<Steps>
+  <Step title="Deploy a built-in ERC-20 token contract">
+    Deploy an ERC-20 contract with default parameters:
+
+    ```bash
+    hcli contract create --name my-token --default erc20
+    ```
+
+    **Expected output:**
+    ```
+    🛠️  Compiling contract...
+    ✅ Contract compiled successfully
+    🚀 Deploying contract...
+    ✅ Contract deployed successfully!
+       Contract ID: 0.0.456789
+       Contract Name: FungibleToken
+       EVM Address: 0x1234567890abcdef...
+       Alias: my-token
+       Network: testnet
+       Transaction ID: 0.0.123456@1700000000.123456789
+    🔍 Verifying contract on HashScan...
+    ✅ Contract verified successfully!
+    ```
+
+    <Tip>
+      Built-in ERC-20 template has default constructor parameters: `FungibleToken`, `FTK`, `1000000` (name, symbol, initial supply).
+    </Tip>
+  </Step>
+
+  <Step title="Deploy with custom parameters">
+    Override the default constructor parameters:
+
+    ```bash
+    hcli contract create \
+      --name custom-token \
+      --default erc20 \
+      --constructor-parameter "MyToken" \
+      --constructor-parameter "MTK" \
+      --constructor-parameter "5000000"
+    ```
+  </Step>
+
+  <Step title="Deploy an ERC-721 NFT contract">
+    ```bash
+    hcli contract create --name my-nft --default erc721
+    ```
+
+    Default ERC-721 constructor parameters: `NonFungibleToken`, `NFTK` (name, symbol).
+  </Step>
+</Steps>
+
+## Deploying Custom Contracts
+
+<Steps>
+  <Step title="Prepare your Solidity file">
+    Create a simple smart contract, `MyContract.sol`:
+
+    ```solidity
+    // SPDX-License-Identifier: MIT
+    pragma solidity ^0.8.0;
+
+    contract MyContract {
+        string public message;
+        address public owner;
+
+        constructor(string memory _message) {
+            message = _message;
+            owner = msg.sender;
+        }
+
+        function setMessage(string memory _newMessage) public {
+            require(msg.sender == owner, "Only owner can change message");
+            message = _newMessage;
+        }
+
+        function getMessage() public view returns (string memory) {
+            return message;
+        }
+    }
+    ```
+  </Step>
+
+  <Step title="Deploy the contract">
+    ```bash
+    hcli contract create \
+      --name my-contract \
+      --file ./MyContract.sol \
+      --constructor-parameter "Hello, Hedera!"
+    ```
+
+    **Expected output:**
+    ```
+    🛠️  Compiling contract...
+    ✅ Contract compiled successfully
+    🚀 Deploying contract...
+    ✅ Contract deployed successfully!
+       Contract ID: 0.0.567890
+       Contract Name: MyContract
+       EVM Address: 0xabcdef1234567890...
+       Alias: my-contract
+       Network: testnet
+       Transaction ID: 0.0.123456@1700000000.123456789
+    🔍 Verifying contract on HashScan...
+    ✅ Contract verified successfully!
+    ```
+  </Step>
+
+  <Step title="Verify deployment">
+    List your deployed contracts:
+
+    ```bash
+    hcli contract list
+    ```
+
+    **Expected output:**
+    ```
+    📋 Deployed Contracts:
+
+    Contract Name    Contract ID    EVM Address              Network
+    ─────────────────────────────────────────────────────────
+    my-contract      0.0.567890     0xabcdef1234567890...    testnet
+    my-token         0.0.456789     0x1234567890abcdef...    testnet
+    
+    Total contracts: 2
+    ```
+  </Step>
+</Steps>
+
+## Deployment Options
+
+### Specifying Solidity Compiler Version
+
+```bash
+hcli contract create \
+  --name versioned-contract \
+  --file ./MyContract.sol \
+  --solidity-version 0.8.20 \
+  --constructor-parameter "Hello"
+```
+
+<Tip>
+  If not specified, the CLI uses the version from the `pragma` statement in your Solidity file.
+</Tip>
+
+### Setting Gas Limit
+
+```bash
+hcli contract create \
+  --name gas-contract \
+  --file ./MyContract.sol \
+  --gas 3000000 \
+  --constructor-parameter "Hello"
+```
+
+**Default gas limit:** 2,000,000
+
+<Warning>
+  If your contract deployment fails with "INSUFFICIENT_GAS", increase the gas limit using the `--gas` flag.
+</Warning>
+
+### Adding Admin Key
+
+Create a contract with an admin key for future modifications:
+
+```bash
+hcli contract create \
+  --name admin-contract \
+  --file ./MyContract.sol \
+  --admin-key alice \
+  --constructor-parameter "Hello"
+```
+
+### Adding Contract Memo
+
+```bash
+hcli contract create \
+  --name documented-contract \
+  --file ./MyContract.sol \
+  --memo "Production payment contract v1.0" \
+  --constructor-parameter "Hello"
+```
+
+<Tip>
+  Memos are limited to 100 characters and are stored on the ledger.
+</Tip>
+
+## Working with Contract Imports
+
+### Single Import
+
+```bash
+hcli contract create \
+  --name imported-contract \
+  --file ./contracts/MyToken.sol \
+  --base-path ./contracts
+```
+
+### Multiple Imports (OpenZeppelin Example)
+
+For contracts using OpenZeppelin or other libraries:
+
+```solidity
+// MyToken.sol
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+
+contract MyToken is ERC20 {
+    constructor(uint256 initialSupply) ERC20("MyToken", "MTK") {
+        _mint(msg.sender, initialSupply);
+    }
+}
+```
+
+Deploy with base path for imports:
+
+```bash
+hcli contract create \
+  --name oz-token \
+  --file ./contracts/MyToken.sol \
+  --base-path ./node_modules \
+  --constructor-parameter "1000000000000000000000000"
+```
+
+## Multiple Constructor Parameters
+
+### String and Number Parameters
+
+```bash
+hcli contract create \
+  --name multi-param \
+  --file ./MyContract.sol \
+  --constructor-parameter "Parameter 1" \
+  --constructor-parameter "100" \
+  --constructor-parameter "0x1234567890abcdef"
+```
+
+### Using Short Flags
+
+```bash
+hcli contract create \
+  -n multi-param \
+  -f ./MyContract.sol \
+  -c "Parameter 1" \
+  -c "100" \
+  -c "0x1234567890abcdef"
+```
+
+## Contract Verification
+
+Contracts are automatically verified on HashScan after deployment:
+
+- **Mainnet, Testnet, Previewnet**: Automatic verification enabled
+- **Localnet**: Verification skipped (not supported)
+
+### Viewing on HashScan
+
+After deployment, view your contract:
+
+- **Testnet**: `https://hashscan.io/testnet/contract/0.0.567890`
+- **Mainnet**: `https://hashscan.io/mainnet/contract/0.0.567890`
+- **Previewnet**: `https://hashscan.io/previewnet/contract/0.0.567890`
+
+## Interacting with ERC-20 Contracts
+
+After deploying an ERC-20 contract, use the ERC-20 plugin:
+
+```bash
+# Get token name
+hcli erc20 name --contract my-token
+
+# Get token symbol
+hcli erc20 symbol --contract my-token
+
+# Check balance
+hcli erc20 balance-of \
+  --contract my-token \
+  --account 0x1234567890abcdef
+
+# Transfer tokens
+hcli erc20 transfer \
+  --contract my-token \
+  --to 0xabcdef1234567890 \
+  --amount 1000
+```
+
+## Interacting with ERC-721 Contracts
+
+After deploying an ERC-721 contract:
+
+```bash
+# Get token name
+hcli erc721 name --contract my-nft
+
+# Get token symbol
+hcli erc721 symbol --contract my-nft
+
+# Check owner of token ID
+hcli erc721 owner-of \
+  --contract my-nft \
+  --token-id 1
+
+# Transfer NFT
+hcli erc721 transfer-from \
+  --contract my-nft \
+  --from 0x1234567890abcdef \
+  --to 0xabcdef1234567890 \
+  --token-id 1
+```
+
+## Using Different Networks
+
+### Deploy to Mainnet
+
+```bash
+hcli contract create \
+  --name production-contract \
+  --file ./MyContract.sol \
+  --network mainnet \
+  --constructor-parameter "Production"
+```
+
+<Warning>
+  Mainnet deployments use real HBAR. Always test thoroughly on testnet first!
+</Warning>
+
+### Deploy to Previewnet
+
+```bash
+hcli contract create \
+  --name preview-contract \
+  --file ./MyContract.sol \
+  --network previewnet \
+  --constructor-parameter "Preview"
+```
+
+### Deploy to Localnet
+
+```bash
+hcli contract create \
+  --name local-contract \
+  --file ./MyContract.sol \
+  --network localnet \
+  --constructor-parameter "Local"
+```
+
+<Tip>
+  Localnet deployments don't verify on HashScan since there's no public explorer for local networks.
+</Tip>
+
+## Key Management for Contracts
+
+### Using Encrypted Key Storage
+
+```bash
+# Set default to encrypted
+hcli config set -o default_key_manager -v local_encrypted
+
+# Deploy contract (uses encrypted storage)
+hcli contract create --name secure-contract --default erc20
+```
+
+### Specifying Key Manager per Deployment
+
+```bash
+hcli contract create \
+  --name contract \
+  --file ./MyContract.sol \
+  --key-manager local_encrypted \
+  --constructor-parameter "Hello"
+```
+
+## Complete Deployment Example
+
+Here's a full workflow for deploying and testing a contract:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Setup
+echo "Setting up environment..."
+hcli network use --global testnet
+hcli network set-operator --operator "${OPERATOR_ID}:${OPERATOR_KEY}" --network testnet
+
+# Create test accounts
+echo "Creating test accounts..."
+hcli account create --name deployer --balance 5.0
+hcli account create --name user1 --balance 2.0
+hcli account create --name user2 --balance 2.0
+
+# Deploy ERC-20 contract
+echo "Deploying ERC-20 contract..."
+hcli contract create \
+  --name project-token \
+  --default erc20 \
+  --constructor-parameter "ProjectToken" \
+  --constructor-parameter "PROJ" \
+  --constructor-parameter "1000000" \
+  --admin-key deployer \
+  --memo "Project utility token"
+
+# Wait for deployment confirmation
+echo "Waiting for blockchain confirmation..."
+sleep 3
+
+# List deployed contracts
+echo "Deployed contracts:"
+hcli contract list
+
+# Check initial balance
+echo "Checking deployer token balance..."
+hcli erc20 balance-of --contract project-token --account deployer
+
+# Transfer tokens to users
+echo "Distributing tokens..."
+hcli erc20 transfer --contract project-token --to user1 --amount 10000
+hcli erc20 transfer --contract project-token --to user2 --amount 5000
+
+# Verify final balances
+echo "Final balances:"
+hcli erc20 balance-of --contract project-token --account deployer
+hcli erc20 balance-of --contract project-token --account user1
+hcli erc20 balance-of --contract project-token --account user2
+
+echo "Deployment and testing complete!"
+```
+
+## Gas Cost Estimates
+
+Typical gas costs for contract operations:
+
+- **Simple contract deployment**: ~1-2 HBAR
+- **ERC-20 deployment**: ~2-3 HBAR
+- **ERC-721 deployment**: ~2-3 HBAR
+- **Complex contract with imports**: ~3-5 HBAR
+
+<Tip>
+  Ensure your operator account has at least 5 HBAR before deploying contracts.
+</Tip>
+
+## Troubleshooting
+
+### Compilation Errors
+
+```bash
+Error: Compilation failed
+```
+
+**Solutions:**
+- Check your Solidity syntax
+- Verify import paths with `--base-path`
+- Ensure pragma version is supported
+- Try specifying compiler version with `--solidity-version`
+
+### Deployment Failures
+
+```bash
+Error: CONTRACT_EXECUTION_EXCEPTION
+```
+
+**Solutions:**
+- Increase gas limit with `--gas 3000000`
+- Verify constructor parameters match contract signature
+- Ensure operator has sufficient HBAR (5+ HBAR recommended)
+
+### Verification Failed
+
+```bash
+Warning: Contract verification failed on HashScan
+```
+
+**Note:** The contract is still deployed successfully. Verification failures don't affect functionality, only source code visibility on HashScan.
+
+## Best Practices
+
+1. **Always test on testnet first**
+   ```bash
+   hcli contract create --name test-contract --file ./MyContract.sol --network testnet
+   ```
+
+2. **Use aliases for easy reference**
+   ```bash
+   hcli contract create --name my-project-token --default erc20
+   # Later: hcli erc20 name --contract my-project-token
+   ```
+
+3. **Add meaningful memos**
+   ```bash
+   hcli contract create --name contract --file ./MyContract.sol --memo "v1.0.0 - Production"
+   ```
+
+4. **Specify admin keys for upgradeable contracts**
+   ```bash
+   hcli contract create --name contract --file ./MyContract.sol --admin-key admin-account
+   ```
+
+5. **Use version control for Solidity files**
+   ```bash
+   git add contracts/
+   git commit -m "Add MyContract v1.0.0"
+   ```
+
+## Next Steps
+
+- [Interact with ERC-20 contracts](/plugins/contract-erc20)
+- [Interact with ERC-721 contracts](/plugins/contract-erc721)
+- [Deploy contracts in CI/CD](/guides/ci-cd-integration)
+- [Use contracts with local network](/guides/using-localnet)

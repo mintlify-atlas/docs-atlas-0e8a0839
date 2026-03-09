@@ -1,0 +1,242 @@
+---
+title: 'Topic Plugin'
+description: 'Manage Hedera Consensus Service topics and messages'
+---
+
+The Topic plugin provides complete topic management for the Hedera Consensus Service (HCS), including topic creation, message submission, and message querying.
+
+## Overview
+
+Topics are stored in the CLI state under the `topic-topics` namespace with metadata including admin/submit keys, memos, and network association.
+
+**Topic references support:**
+- **Alias**: Registered name during creation (e.g., `marketing-updates`)
+- **Topic ID**: Hedera format (e.g., `0.0.123456`)
+
+## Commands
+
+### create
+
+Create a new Hedera Consensus Service topic with optional memo and keys.
+
+```bash
+hcli topic create \
+  --name marketing-updates \
+  --memo "Weekly digest" \
+  --admin-key alice \
+  --submit-key bob
+
+# With raw private keys (automatically imported into KMS)
+hcli topic create \
+  --memo "Immutable topic" \
+  --admin-key ed25519:private:302e020100300506032b6570... \
+  --submit-key ed25519:private:302e020100300506032b6570...
+```
+
+<ParamField path="memo" type="string">
+  Topic memo for identification
+</ParamField>
+
+<ParamField path="admin-key" type="string">
+  Admin key for topic management. Can be:
+  - `{accountId}:{privateKey}` pair
+  - Account private key in `{ed25519|ecdsa}:private:{private-key}` format
+  - Key reference
+  - Account alias
+</ParamField>
+
+<ParamField path="submit-key" type="string">
+  Submit key for message submission. Can be:
+  - `{accountId}:{privateKey}` pair
+  - Account ID
+  - Account public key in `{ed25519|ecdsa}:public:{public-key}` format
+  - Account private key in `{ed25519|ecdsa}:private:{private-key}` format
+  - Key reference
+  - Account alias
+</ParamField>
+
+<ParamField path="name" type="string">
+  Define the alias/name for this topic
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted` (defaults to config setting)
+</ParamField>
+
+### import
+
+Import an existing topic into the CLI state.
+
+```bash
+hcli topic import --topic 0.0.123456 --name my-topic
+```
+
+<ParamField path="topic" type="string" required>
+  Topic ID to import (e.g., `0.0.123456`)
+</ParamField>
+
+<ParamField path="name" type="string">
+  Name/alias for the topic
+</ParamField>
+
+### list
+
+List all topics stored in the CLI state.
+
+```bash
+hcli topic list
+```
+
+Displays:
+- Topic name and ID
+- Network association
+- Memo (if set)
+- Admin and submit key references
+- Creation timestamp
+
+### submit-message
+
+Submit a message to a Hedera Consensus Service topic.
+
+```bash
+# Using topic alias
+hcli topic submit-message \
+  --topic marketing-updates \
+  --message "Next AMA on Thursday"
+
+# Using topic ID with JSON payload
+hcli topic submit-message \
+  --topic 0.0.900123 \
+  --message '{"event":"mint","amount":10}'
+
+# With custom signer key
+hcli topic submit-message \
+  --topic my-topic \
+  --message "Hello HCS" \
+  --signer alice
+```
+
+<ParamField path="topic" type="string" required>
+  Topic ID or topic alias/name
+</ParamField>
+
+<ParamField path="message" type="string" required>
+  Message content (UTF-8 string)
+</ParamField>
+
+<ParamField path="signer" type="string">
+  Key to sign the message with. Can be:
+  - `{accountId}:{privateKey}` pair
+  - Account private key in `{ed25519|ecdsa}:private:{private-key}` format
+  - Key reference
+  - Account alias
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted` (defaults to config setting)
+</ParamField>
+
+### delete
+
+Delete a topic from the CLI state (does not delete from network).
+
+```bash
+hcli topic delete --topic marketing-updates
+```
+
+<Warning>
+  This command removes the topic from CLI state only. It does not delete the topic from the Hedera network. This action cannot be undone.
+</Warning>
+
+<ParamField path="topic" type="string" required>
+  Topic name or topic ID to delete from state
+</ParamField>
+
+### find-message
+
+Query messages from a topic using the Mirror Node.
+
+```bash
+# Fetch a specific sequence number
+hcli topic find-message \
+  --topic marketing-updates \
+  --sequence-eq 42
+
+# Fetch all messages after sequence 100
+hcli topic find-message \
+  --topic 0.0.900123 \
+  --sequence-gt 100
+
+# Fetch messages in a range
+hcli topic find-message \
+  --topic my-topic \
+  --sequence-gte 50 \
+  --sequence-lte 100
+```
+
+<ParamField path="topic" type="string" required>
+  Topic ID or topic alias/name
+</ParamField>
+
+<ParamField path="sequence-gt" type="number">
+  Filter by sequence number greater than
+</ParamField>
+
+<ParamField path="sequence-gte" type="number">
+  Filter by sequence number greater than or equal to
+</ParamField>
+
+<ParamField path="sequence-lt" type="number">
+  Filter by sequence number less than
+</ParamField>
+
+<ParamField path="sequence-lte" type="number">
+  Filter by sequence number less than or equal to
+</ParamField>
+
+<ParamField path="sequence-eq" type="number">
+  Filter by sequence number equal to
+</ParamField>
+
+## State Management
+
+Topics are stored under the `topic-topics` namespace with the following schema:
+
+```typescript
+interface TopicData {
+  name: string;
+  topicId: string;
+  memo?: string;
+  adminKeyRefId?: string;
+  submitKeyRefId?: string;
+  autoRenewAccount?: string;
+  autoRenewPeriod?: number;
+  expirationTime?: string;
+  network: 'mainnet' | 'testnet' | 'previewnet' | 'localnet';
+  createdAt: string;
+}
+```
+
+## Core API Integration
+
+The plugin uses these Core API services:
+
+- `api.topic` - Topic creation and message submission transactions
+- `api.txExecution` - Transaction signing with operator/admin/submit keys
+- `api.alias` - Resolve and register topic aliases and key references
+- `api.kms` - Secure private key import for admin/submit keys
+- `api.mirror` - Query messages via Hedera Mirror Node
+- `api.state` - Namespaced topic storage
+- `api.network` - Current network resolution
+- `api.logger` - Progress logging
+
+## Output Format
+
+All commands return structured `CommandResult` objects:
+
+- **create**: Returns `topicId`, `name`, `memo`, `network`, and `transactionId`
+- **list**: Returns array of topic data with all metadata
+- **submit-message**: Returns `topicId`, `sequenceNumber`, and `transactionId`
+- **find-message**: Returns array of messages with decoded content
+
+Use `--format json` or `--format yaml` for machine-readable output.

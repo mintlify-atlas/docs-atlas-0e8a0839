@@ -1,0 +1,476 @@
+---
+title: Key Management
+description: Understanding key storage, encryption, and security in Hiero CLI
+---
+
+## Overview
+
+Hiero CLI provides a **Key Management System (KMS)** for securely storing and managing private keys. The KMS supports multiple storage strategies, from plaintext storage for development to AES-256-GCM encryption for production use.
+
+## Storage Methods
+
+The CLI supports two key storage methods, each with different security characteristics:
+
+### Local Storage (`local`)
+
+Stores private keys as **plaintext** in the state directory.
+
+- **Use case**: Development and testing environments
+- **Security**: Low (keys are not encrypted)
+- **Performance**: Fast (no encryption overhead)
+- **Location**: `~/.hiero-cli/state/kms-secrets-local-storage.json`
+
+<Warning>
+Never use local storage for production keys or keys with real value. Private keys are stored in plaintext and can be read by anyone with access to the file system.
+</Warning>
+
+### Encrypted Storage (`local_encrypted`)
+
+Stores private keys **encrypted with AES-256-GCM** before writing to disk.
+
+- **Use case**: Production environments
+- **Security**: High (AES-256-GCM authenticated encryption)
+- **Performance**: Slightly slower (encryption overhead)
+- **Location**: `~/.hiero-cli/state/kms-secrets-encrypted-storage.json`
+
+<Info>
+Recommended for all production use cases and keys with real value. Keys are encrypted before being written to disk.
+</Info>
+
+## Encryption Algorithm
+
+Encrypted storage uses **AES-256-GCM** (Galois/Counter Mode):
+
+```typescript
+export const ALGORITHM_CONFIGS = {
+  AES_256_GCM: {
+    name: 'aes-256-gcm',
+    keyLengthBytes: 32,        // 256-bit key
+    initVectorLengthBytes: 16, // 128-bit IV
+    identifier: 'aes-256-gcm',
+  },
+};
+```
+
+From `src/core/services/kms/encryption/algorithm-config.ts`.
+
+### Why AES-256-GCM?
+
+- **Authentication**: GCM mode provides both encryption and authentication, detecting tampering
+- **NIST Approved**: Recommended by NIST for sensitive data
+- **Performance**: Hardware-accelerated on most modern CPUs
+- **Security**: 256-bit keys provide strong protection against brute-force attacks
+
+## Setting the Default Key Manager
+
+Configure the default key storage method using the config command:
+
+```bash
+# Set to plaintext storage (development/testing)
+hcli config set -o default_key_manager -v local
+
+# Set to encrypted storage (production)
+hcli config set -o default_key_manager -v local_encrypted
+```
+
+The default key manager is stored in `~/.hiero-cli/config.json`:
+
+```json
+{
+  "default_key_manager": "local_encrypted"
+}
+```
+
+## Per-Operation Override
+
+You can override the default key manager for specific operations using the `--key-manager` flag:
+
+```bash
+# Import account with encrypted key storage
+hcli account import \
+  --key 0.0.123456:302e020100300506032b657004220420... \
+  --name myaccount \
+  --key-manager local_encrypted
+
+# Set operator with plain text storage
+hcli network set-operator \
+  --operator 0.0.123456:302e... \
+  --network testnet \
+  --key-manager local
+
+# Create new account with encrypted storage
+hcli account create \
+  --name prod-account \
+  --key-manager local_encrypted
+```
+
+This allows you to use different storage methods for different keys based on security requirements.
+
+## KMS Architecture
+
+The KMS is built on a modular architecture with clear separation of concerns:
+
+```
+KmsService
+├── CredentialStorage     # Metadata storage (public keys, labels)
+├── KeyManager            # Key generation and management
+│   ├── LocalKeyManager   # Plaintext storage
+│   └── EncryptedKeyManager # Encrypted storage
+├── SecretStorage         # Private key storage
+│   ├── LocalSecretStorage      # Plaintext storage
+│   └── EncryptedSecretStorage  # AES-256-GCM encryption
+├── EncryptionService     # Encryption/decryption
+└── Signer                # Transaction signing
+```
+
+### Component Responsibilities
+
+#### KmsService
+
+Main entry point for key management operations:
+
+```typescript
+// Create new private key
+const { keyRefId, publicKey } = api.kms.createLocalPrivateKey(
+  'ecdsa',
+  'local_encrypted',
+  ['operator', 'testnet']
+);
+
+// Import existing private key
+const { keyRefId, publicKey } = api.kms.importPrivateKey(
+  'ecdsa',
+  '302e020100300506032b657004220420...',
+  'local_encrypted',
+  ['imported', 'mainnet']
+);
+
+// Get signer for transaction signing
+const signer = api.kms.getSignerHandle(keyRefId);
+```
+
+See `src/core/services/kms/kms-service.interface.ts` for the complete interface.
+
+#### KeyManager
+
+Generates keys and creates signers:
+
+```typescript
+interface KeyManager {
+  // Generate new key pair
+  generateKey(keyRefId: string, algorithm: KeyAlgorithm): string;
+  
+  // Write secret to storage
+  writeSecret(keyRefId: string, secret: KmsCredentialSecret): void;
+  
+  // Read secret from storage
+  readSecret(keyRefId: string): KmsCredentialSecret | null;
+  
+  // Create signer for transactions
+  createSigner(keyRefId: string, publicKey: string, algorithm: KeyAlgorithm): Signer;
+  
+  // Remove secret
+  removeSecret(keyRefId: string): void;
+}
+```
+
+From `src/core/services/kms/key-managers/key-manager.interface.ts`.
+
+#### SecretStorage
+
+Abstract storage for private keys:
+
+```typescript
+interface SecretStorage {
+  // Write secret (implementation decides encryption)
+  write(keyRefId: string, secret: KmsCredentialSecret): void;
+  
+  // Read secret (implementation handles decryption)
+  read(keyRefId: string): KmsCredentialSecret | null;
+  
+  // Remove secret
+  remove(keyRefId: string): void;
+}
+```
+
+From `src/core/services/kms/storage/secret-storage.interface.ts`.
+
+#### EncryptionService
+
+Provides symmetric encryption/decryption:
+
+```typescript
+interface EncryptionService {
+  // Encrypt plaintext string
+  encrypt(plaintext: string): string;
+  
+  // Decrypt ciphertext string
+  decrypt(ciphertext: string): string;
+}
+```
+
+From `src/core/services/kms/encryption/encryption-service.interface.ts`.
+
+## Credential Storage
+
+Credential metadata (public keys, labels, key manager type) is stored separately from secrets:
+
+```json
+// ~/.hiero-cli/state/kms-credentials-storage.json
+{
+  "kms-ref-abc123": {
+    "keyRefId": "kms-ref-abc123",
+    "keyManager": "local_encrypted",
+    "publicKey": "302a300506032b6570032100...",
+    "labels": ["operator", "testnet"]
+  },
+  "kms-ref-def456": {
+    "keyRefId": "kms-ref-def456",
+    "keyManager": "local",
+    "publicKey": "302a300506032b6570032100...",
+    "labels": ["test", "development"]
+  }
+}
+```
+
+This separation allows:
+
+- Listing keys without decryption
+- Finding keys by public key
+- Managing metadata independently from secrets
+
+## Secret Storage Format
+
+### Local Storage (Plaintext)
+
+```json
+// ~/.hiero-cli/state/kms-secrets-local-storage.json
+{
+  "kms-ref-abc123": {
+    "privateKey": "302e020100300506032b657004220420..."
+  }
+}
+```
+
+### Encrypted Storage (AES-256-GCM)
+
+```json
+// ~/.hiero-cli/state/kms-secrets-encrypted-storage.json
+{
+  "kms-ref-def456": {
+    "privateKey": "aes-256-gcm:3a4b5c6d7e8f9a0b:c1d2e3f4g5h6i7j8k9l0m1n2o3p4q5r6..."
+  }
+}
+```
+
+Encrypted format: `algorithm:iv:ciphertext:authTag`
+
+- **algorithm**: Encryption algorithm identifier (`aes-256-gcm`)
+- **iv**: Initialization vector (hex-encoded)
+- **ciphertext**: Encrypted private key (hex-encoded)
+- **authTag**: Authentication tag for integrity verification (hex-encoded)
+
+## Key Lifecycle
+
+### 1. Key Generation
+
+```bash
+# Generate new account (creates new key pair)
+hcli account create --name myaccount --key-manager local_encrypted
+```
+
+Flow:
+1. KmsService calls KeyManager.generateKey()
+2. KeyManager generates key pair using specified algorithm
+3. Public key is stored in credential storage
+4. Private key is passed to SecretStorage
+5. SecretStorage encrypts (if encrypted storage) and writes to disk
+
+### 2. Key Import
+
+```bash
+# Import existing private key
+hcli account import \
+  --key 0.0.123456:302e020100300506032b657004220420... \
+  --name myaccount \
+  --key-manager local_encrypted
+```
+
+Flow:
+1. KmsService parses private key
+2. Derives public key from private key
+3. Stores metadata in credential storage
+4. Encrypts and stores private key in secret storage
+
+### 3. Key Usage
+
+```bash
+# Use key to sign transaction
+hcli hbar transfer --amount 1 --to 0.0.789012
+```
+
+Flow:
+1. Command needs to sign transaction
+2. Gets keyRefId from operator/payer
+3. Calls KmsService.getSignerHandle(keyRefId)
+4. Signer reads and decrypts private key
+5. Signs transaction
+6. Private key never leaves KMS
+
+### 4. Key Removal
+
+```bash
+# Delete account (removes keys)
+hcli account delete --name myaccount
+```
+
+Flow:
+1. KmsService.remove(keyRefId) is called
+2. Removes entry from credential storage
+3. Removes entry from secret storage
+4. Both metadata and secret are deleted
+
+## Security Best Practices
+
+### 1. Use Encrypted Storage for Production
+
+```bash
+# Set default to encrypted
+hcli config set -o default_key_manager -v local_encrypted
+
+# Import production keys with encryption
+hcli account import --key 0.0.123456:302e... --name prod-account --key-manager local_encrypted
+```
+
+### 2. Use Account Aliases Instead of Inline Keys
+
+```bash
+# Good: Import once, use alias
+hcli account import --key 0.0.123456:302e... --name myaccount --key-manager local_encrypted
+hcli network set-operator --operator myaccount --network mainnet
+
+# Bad: Inline key in every command (appears in shell history)
+hcli hbar transfer --amount 1 --to 0.0.789012 --payer 0.0.123456:302e...
+```
+
+### 3. Protect State Directory
+
+```bash
+# macOS / Linux: Set restrictive permissions
+chmod 700 ~/.hiero-cli/
+chmod 600 ~/.hiero-cli/state/*
+
+# Backup encrypted keys securely
+tar czf hiero-cli-backup.tar.gz -C ~ .hiero-cli/
+gpg -c hiero-cli-backup.tar.gz
+rm hiero-cli-backup.tar.gz
+```
+
+### 4. Rotate Keys Regularly
+
+```bash
+# Create new account
+hcli account create --name mainnet-operator-new --key-manager local_encrypted
+
+# Transfer funds from old to new
+hcli hbar transfer --from mainnet-operator-old --to mainnet-operator-new --amount 100
+
+# Update operator
+hcli network set-operator --operator mainnet-operator-new --network mainnet
+
+# Delete old account
+hcli account delete --name mainnet-operator-old
+```
+
+### 5. Separate Development and Production Keys
+
+```bash
+# Development: local storage
+hcli account import --key 0.0.123456:302e... --name dev-account --key-manager local
+
+# Production: encrypted storage
+hcli account import --key 0.0.789012:302e... --name prod-account --key-manager local_encrypted
+```
+
+## Programmatic Access
+
+Plugins can interact with the KMS programmatically:
+
+```typescript
+// Create new key
+const { keyRefId, publicKey } = api.kms.createLocalPrivateKey(
+  'ecdsa',
+  'local_encrypted',
+  ['my-plugin', 'operator']
+);
+
+// Import existing key
+const { keyRefId, publicKey } = api.kms.importPrivateKey(
+  'ecdsa',
+  privateKeyString,
+  'local_encrypted'
+);
+
+// Import and validate against public key from mirror node
+const { keyRefId, publicKey } = api.kms.importAndValidatePrivateKey(
+  'ecdsa',
+  privateKeyString,
+  expectedPublicKey,
+  'local_encrypted'
+);
+
+// Get signer for transaction
+const signer = api.kms.getSignerHandle(keyRefId);
+await api.kms.signTransaction(transaction, keyRefId);
+
+// Find key by public key
+const credential = api.kms.findByPublicKey(publicKey);
+
+// List all credentials
+const credentials = api.kms.list();
+// Returns: Array<{ keyRefId, keyManager, publicKey, labels }>
+
+// Check if key has private key (not just public key)
+const hasPrivate = api.kms.hasPrivateKey(keyRefId);
+
+// Remove key
+api.kms.remove(keyRefId);
+```
+
+## Encryption Key Provider
+
+The encryption key for AES-256-GCM is managed by the `FileKeyProvider`:
+
+- **Location**: `~/.hiero-cli/state/.encryption-key`
+- **Format**: 32-byte hex-encoded key (256 bits)
+- **Generation**: Automatically created on first use
+- **Permissions**: Should be restricted (chmod 600)
+
+<Warning>
+The encryption key file is critical for decrypting stored keys. Back it up securely and protect it with appropriate file permissions.
+</Warning>
+
+## Future Enhancements
+
+The KMS architecture is designed to support additional key managers:
+
+- **Ledger Hardware Wallet**: Store keys on hardware device
+- **Cloud KMS**: AWS KMS, Google Cloud KMS, Azure Key Vault
+- **HSM**: Hardware Security Module integration
+- **Passphrase-based encryption**: User-provided password for key derivation
+
+The modular design allows adding new key managers without changing the KMS interface.
+
+## Next Steps
+
+<Card title="Operators and Payers" icon="user" href="/concepts/operators-and-payers">
+  Learn how keys are used for transaction signing
+</Card>
+
+<Card title="State Management" icon="database" href="/concepts/state-management">
+  Understand where keys are stored on disk
+</Card>
+
+<Card title="Networks" icon="network-wired" href="/concepts/networks">
+  See how operator keys are configured per network
+</Card>

@@ -1,0 +1,333 @@
+---
+title: 'Plugin Management'
+description: 'Manage CLI plugins - add, remove, enable, and disable'
+---
+
+The Plugin Management plugin provides commands to manage the CLI's plugin system, allowing you to add custom plugins, enable/disable plugins, and view plugin information.
+
+## Overview
+
+The CLI uses a plugin architecture where functionality is provided by discrete plugins. This plugin allows you to:
+- Add custom plugins from filesystem paths
+- Enable built-in plugins by name
+- Disable plugins without removing them
+- Remove plugins from state
+- View plugin information and lists
+
+## Commands
+
+### list
+
+Show all loaded plugins with their status.
+
+```bash
+hcli plugin-management list
+```
+
+**Output includes:**
+- Plugin name
+- Display name
+- Version
+- Enabled/disabled status
+- Description
+- Source (built-in or custom path)
+- Number of commands provided
+
+### info
+
+Show detailed information about a specific plugin.
+
+```bash
+hcli plugin-management info --name account
+hcli plugin-management info --name contract-erc721
+
+# Short form
+hcli plugin-management info -n topic
+```
+
+<ParamField path="name" type="string" required>
+  Name of the plugin to display information for
+</ParamField>
+
+**Output includes:**
+- Plugin metadata (name, version, description)
+- Source location
+- All available commands with descriptions
+- Command options and parameters
+
+### add
+
+Add a new plugin to the CLI.
+
+```bash
+# Add custom plugin from path
+hcli plugin-management add --path /path/to/plugin/directory
+
+# Add built-in plugin by name
+hcli plugin-management add --name account
+hcli plugin-management add --name token
+
+# Short forms
+hcli plugin-management add -p /path/to/custom-plugin
+hcli plugin-management add -n contract
+```
+
+<ParamField path="path" type="string">
+  Filesystem path to the plugin directory containing `manifest.js` (for custom plugins)
+</ParamField>
+
+<ParamField path="name" type="string">
+  Name of a built-in plugin to add (e.g., `account`, `token`, `contract`)
+</ParamField>
+
+<Note>
+  Use `--path` for custom plugins or `--name` for built-in plugins. You must provide one or the other, but not both.
+</Note>
+
+### remove
+
+Remove a plugin from the plugin management state.
+
+```bash
+hcli plugin-management remove --name my-custom-plugin
+
+# Short form
+hcli plugin-management remove -n contract-erc721
+```
+
+<ParamField path="name" type="string" required>
+  Name of the plugin to remove from state
+</ParamField>
+
+<Warning>
+  Removing a plugin will unregister its commands and may affect CLI functionality. This action does not delete files for custom plugins.
+</Warning>
+
+### enable
+
+Enable a plugin by name.
+
+```bash
+hcli plugin-management enable --name account
+hcli plugin-management enable --name topic
+
+# Short form
+hcli plugin-management enable -n contract
+```
+
+<ParamField path="name" type="string" required>
+  Name of the plugin to enable
+</ParamField>
+
+Enabling a plugin makes its commands available in the CLI.
+
+### disable
+
+Disable a plugin by name.
+
+```bash
+hcli plugin-management disable --name contract-erc721
+hcli plugin-management disable --name topic
+
+# Short form
+hcli plugin-management disable -n token
+```
+
+<ParamField path="name" type="string" required>
+  Name of the plugin to disable
+</ParamField>
+
+Disabling a plugin hides its commands from the CLI without removing the plugin from state.
+
+### reset
+
+Reset plugin state to defaults.
+
+```bash
+hcli plugin-management reset
+```
+
+<Warning>
+  This command clears all plugin management state. Custom plugins will be removed and must be re-added. Built-in plugins will return to their default state. This action requires confirmation and cannot be undone.
+</Warning>
+
+## Plugin Types
+
+### Built-in Plugins
+
+These plugins are included with the CLI:
+
+- **account** - Account management
+- **token** - Fungible token operations (HTS)
+- **contract** - Smart contract deployment and interaction
+- **contract-erc20** - ERC-20 token functions
+- **contract-erc721** - ERC-721 NFT functions
+- **topic** - Hedera Consensus Service topics
+- **network** - Network configuration
+- **credentials** - Credential management
+- **config** - CLI configuration
+- **plugin-management** - Plugin management (this plugin)
+
+### Custom Plugins
+
+Custom plugins can be developed and added to the CLI:
+
+**Requirements:**
+- Must contain a `manifest.js` or `manifest.ts` file
+- Must export a `PluginManifest` object
+- Must follow the plugin architecture specification
+
+**Structure:**
+```
+custom-plugin/
+├── manifest.ts          # Plugin manifest
+├── commands/
+│   └── my-command/
+│       ├── handler.ts   # Command handler
+│       ├── output.ts    # Output schema and template
+│       └── index.ts     # Exports
+└── index.ts            # Plugin exports
+```
+
+## Plugin Manifest
+
+Every plugin must define a manifest:
+
+```typescript
+import type { PluginManifest } from '@/core';
+
+export const myPluginManifest: PluginManifest = {
+  name: 'my-plugin',
+  version: '1.0.0',
+  displayName: 'My Custom Plugin',
+  description: 'Description of plugin functionality',
+  commands: [
+    // Command definitions
+  ],
+};
+```
+
+## Core API Integration
+
+The plugin uses these Core API services:
+
+- `api.plugin` - Plugin loading, registration, and management
+- `api.state` - Plugin state persistence
+- `api.logger` - Logging
+
+## Output Format
+
+All commands return structured `CommandResult` objects:
+
+- **list**: Returns array of plugin metadata objects
+- **info**: Returns detailed plugin object with commands
+- **add**: Returns plugin name, status, and source
+- **remove**: Returns confirmation with plugin name
+- **enable**: Returns plugin name and new status
+- **disable**: Returns plugin name and new status
+- **reset**: Returns confirmation and count of removed plugins
+
+Use `--format json` or `--format yaml` for machine-readable output.
+
+## Examples
+
+### List all plugins
+
+```bash
+hcli plugin-management list
+```
+
+Output:
+```
+Loaded Plugins:
+
+  account (enabled)
+    Account Management Plugin v1.0.0
+    Create, import, and manage Hedera accounts
+    Commands: 6
+
+  contract (enabled)
+    Smart Contract Plugin v1.0.0
+    Deploy and interact with smart contracts
+    Commands: 8
+
+  my-custom-plugin (disabled)
+    My Custom Plugin v1.0.0
+    Custom functionality
+    Source: /home/user/plugins/my-custom-plugin
+    Commands: 3
+```
+
+### View plugin details
+
+```bash
+hcli plugin-management info --name account
+```
+
+Output:
+```
+Plugin: account
+Display Name: Account Management Plugin
+Version: 1.0.0
+Description: Create, import, and manage Hedera accounts
+Status: enabled
+
+Commands:
+  create      - Create a new Hedera account
+  import      - Import an existing account
+  list        - List all accounts
+  get         - Get account details
+  update      - Update account properties
+  delete      - Delete account from state
+```
+
+### Add and enable a custom plugin
+
+```bash
+# Add custom plugin
+hcli plugin-management add --path /home/user/plugins/my-plugin
+
+# Verify it's added
+hcli plugin-management list
+
+# If disabled, enable it
+hcli plugin-management enable --name my-plugin
+
+# View available commands
+hcli plugin-management info --name my-plugin
+```
+
+### Disable a plugin temporarily
+
+```bash
+# Disable plugin
+hcli plugin-management disable --name contract-erc721
+
+# Verify it's disabled
+hcli plugin-management list
+
+# Commands are no longer available
+hcli contract-erc721 --help  # Error: command not found
+
+# Re-enable when needed
+hcli plugin-management enable --name contract-erc721
+```
+
+### Reset to defaults
+
+```bash
+hcli plugin-management reset
+```
+
+Confirmation prompt:
+```
+Are you sure you want to reset plugin state? Custom plugins will be removed.
+(y/N): y
+```
+
+Output:
+```
+Plugin state reset successfully
+Custom plugins removed: 2
+Built-in plugins restored to defaults
+```

@@ -1,0 +1,255 @@
+---
+title: 'Config Plugin'
+description: 'Manage CLI configuration options'
+---
+
+The Config plugin provides commands to view and modify CLI configuration settings.
+
+## Overview
+
+Configuration options control CLI behavior including output formatting, key management, network settings, and logging preferences. Changes persist across CLI sessions.
+
+## Commands
+
+### list
+
+List all configuration options with their current values.
+
+```bash
+hcli config list
+```
+
+**Output includes:**
+- Option name
+- Current value
+- Type (string, boolean, number)
+- Description
+- Default value (if applicable)
+
+This command displays all available configuration options, making it easy to discover settings you can customize.
+
+### get
+
+Get the value of a specific configuration option.
+
+```bash
+hcli config get --option keyManager
+hcli config get --option defaultNetwork
+hcli config get --option outputFormat
+
+# Short form
+hcli config get -o keyManager
+```
+
+<ParamField path="option" type="string" required>
+  Configuration option name to read. Use `list` command to see available options.
+</ParamField>
+
+### set
+
+Set the value of a configuration option.
+
+```bash
+# Set key manager
+hcli config set --option keyManager --value local_encrypted
+
+# Set output format
+hcli config set --option outputFormat --value json
+
+# Set boolean option
+hcli config set --option verboseLogging --value true
+
+# Short form
+hcli config set -o keyManager -v local_encrypted
+```
+
+<ParamField path="option" type="string" required>
+  Configuration option name to set. Use `list` command to check available options.
+</ParamField>
+
+<ParamField path="value" type="string" required>
+  Value to set. Type depends on option:
+  - **Boolean**: `true` or `false`
+  - **Number**: Numeric value (e.g., `100`, `3.14`)
+  - **String**: Text value (e.g., `local_encrypted`, `json`)
+</ParamField>
+
+## Common Configuration Options
+
+### keyManager
+Default key management system for storing credentials.
+
+**Values:**
+- `local_encrypted` - Encrypted storage (recommended)
+- `local` - Plaintext storage (development only)
+
+**Default:** `local_encrypted`
+
+```bash
+hcli config set --option keyManager --value local_encrypted
+```
+
+### outputFormat
+Default output format for command results.
+
+**Values:**
+- `human` - Human-readable formatted output
+- `json` - JSON format
+- `yaml` - YAML format
+
+**Default:** `human`
+
+```bash
+hcli config set --option outputFormat --value json
+```
+
+<Note>
+  The global `--format` flag overrides this setting for individual commands.
+</Note>
+
+### defaultNetwork
+Default network for operations.
+
+**Values:**
+- `mainnet`
+- `testnet`
+- `previewnet`
+- `localnet`
+
+**Default:** `testnet`
+
+```bash
+hcli config set --option defaultNetwork --value testnet
+```
+
+<Tip>
+  Use `network use` command to switch networks interactively, or use the global `--network` flag for one-off commands.
+</Tip>
+
+### verboseLogging
+Enable verbose logging output.
+
+**Values:**
+- `true` - Enable verbose logging
+- `false` - Standard logging
+
+**Default:** `false`
+
+```bash
+hcli config set --option verboseLogging --value true
+```
+
+### autoConfirm
+Automatically confirm destructive operations.
+
+**Values:**
+- `true` - Skip confirmation prompts
+- `false` - Require confirmation for destructive operations
+
+**Default:** `false`
+
+```bash
+hcli config set --option autoConfirm --value false
+```
+
+<Warning>
+  Setting `autoConfirm` to `true` will skip confirmation prompts for destructive operations like deleting accounts, topics, or credentials. Use with caution.
+</Warning>
+
+## Core API Integration
+
+The plugin uses these Core API services:
+
+- `api.config` - Configuration storage and retrieval
+- `api.logger` - Logging
+
+## Output Format
+
+All commands return structured `CommandResult` objects:
+
+- **list**: Returns array of configuration options with names, values, types, and descriptions
+- **get**: Returns `option` name and `value`
+- **set**: Returns `option` name, new `value`, and previous value
+
+Use `--format json` or `--format yaml` for machine-readable output.
+
+## Examples
+
+### View all configuration
+
+```bash
+hcli config list
+```
+
+Output:
+```
+Configuration Options:
+
+  keyManager: local_encrypted
+    Type: string
+    Description: Key management system for credentials
+
+  outputFormat: human
+    Type: string
+    Description: Default output format (human, json, yaml)
+
+  defaultNetwork: testnet
+    Type: string
+    Description: Default Hedera network
+
+  verboseLogging: false
+    Type: boolean
+    Description: Enable verbose logging output
+
+  autoConfirm: false
+    Type: boolean
+    Description: Skip confirmation prompts
+```
+
+### Change key manager
+
+```bash
+# Get current value
+hcli config get --option keyManager
+
+# Set new value
+hcli config set --option keyManager --value local_encrypted
+
+# Verify change
+hcli config get --option keyManager
+```
+
+### Configure for automation
+
+```bash
+# Set JSON output and auto-confirm for scripts
+hcli config set --option outputFormat --value json
+hcli config set --option autoConfirm --value true
+```
+
+### Reset to interactive mode
+
+```bash
+hcli config set --option outputFormat --value human
+hcli config set --option autoConfirm --value false
+hcli config set --option verboseLogging --value false
+```
+
+## Global Flags vs Config Options
+
+Some settings can be controlled via both global flags and config options:
+
+| Config Option | Global Flag | Scope |
+|--------------|-------------|-------|
+| `outputFormat` | `--format` | Flag overrides config for single command |
+| `defaultNetwork` | `--network` | Flag overrides config for single command |
+| `verboseLogging` | `--verbose` | Flag overrides config for single command |
+
+**Example:**
+```bash
+# Config sets default
+hcli config set --option outputFormat --value human
+
+# Flag overrides for this command only
+hcli account list --format json
+```

@@ -1,0 +1,291 @@
+---
+title: 'ERC-721 NFT Contract Plugin'
+description: 'Interact with ERC-721 NFT smart contracts on Hedera'
+---
+
+The ERC-721 plugin provides commands to call standard ERC-721 (NFT) smart contract functions on Hedera. Contracts must be deployed first using the contract plugin.
+
+## Overview
+
+This plugin implements the full ERC-721 standard interface, providing both read-only view functions and state-changing transaction functions for NFT management.
+
+**Contract and account references support:**
+- **Alias**: Registered name (e.g., `my-nft`, `alice`)
+- **Entity ID**: Hedera format (e.g., `0.0.123456`)
+- **EVM address**: Hex format (e.g., `0x1234...`)
+
+## View Functions (Read-Only)
+
+View functions query contract state without creating transactions.
+
+### name
+
+Get the token collection name.
+
+```bash
+hcli contract-erc721 name --contract my-nft
+```
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias, contract ID, or EVM address
+</ParamField>
+
+### symbol
+
+Get the token symbol.
+
+```bash
+hcli contract-erc721 symbol --contract my-nft
+```
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias, contract ID, or EVM address
+</ParamField>
+
+### balance-of
+
+Get the NFT balance of an owner address.
+
+```bash
+hcli contract-erc721 balance-of --contract my-nft --owner alice
+```
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias, contract ID, or EVM address
+</ParamField>
+
+<ParamField path="owner" type="string" required>
+  Owner account represented by alias, account ID, or EVM address
+</ParamField>
+
+### owner-of
+
+Get the owner of a specific token by ID.
+
+```bash
+hcli contract-erc721 owner-of --contract my-nft --token-id 1
+```
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias or contract ID
+</ParamField>
+
+<ParamField path="token-id" type="number" required>
+  Token ID (uint256) to query owner of
+</ParamField>
+
+### get-approved
+
+Get the approved address for a specific token.
+
+```bash
+hcli contract-erc721 get-approved --contract my-nft --token-id 1
+```
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias or contract ID
+</ParamField>
+
+<ParamField path="token-id" type="number" required>
+  Token ID (uint256) to query approved address for
+</ParamField>
+
+### is-approved-for-all
+
+Check if an operator is approved to manage all of an owner's tokens.
+
+```bash
+hcli contract-erc721 is-approved-for-all --contract my-nft --owner alice --operator bob
+```
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias, contract ID, or EVM address
+</ParamField>
+
+<ParamField path="owner" type="string" required>
+  Owner account represented by alias, account ID, or EVM address
+</ParamField>
+
+<ParamField path="operator" type="string" required>
+  Operator account represented by alias, account ID, or EVM address
+</ParamField>
+
+### token-uri
+
+Get the metadata URI for a token.
+
+```bash
+hcli contract-erc721 token-uri --contract my-nft --token-id 1
+```
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias or contract ID
+</ParamField>
+
+<ParamField path="token-id" type="number" required>
+  Token ID (uint256) to query URI for
+</ParamField>
+
+## State-Changing Functions
+
+These functions create transactions that modify contract state and require gas.
+
+### approve
+
+Approve an address to transfer a specific token. The operator must be the token owner.
+
+```bash
+hcli contract-erc721 approve --contract my-nft --to bob --token-id 1
+hcli contract-erc721 approve -c my-nft -t bob -T 1 --gas 150000
+```
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias, contract ID, or EVM address
+</ParamField>
+
+<ParamField path="to" type="string" required>
+  Address to approve for token transfer (alias, account ID, or EVM address)
+</ParamField>
+
+<ParamField path="token-id" type="number" required>
+  Token ID (uint256) to approve
+</ParamField>
+
+<ParamField path="gas" type="number" default="100000">
+  Gas for function call
+</ParamField>
+
+### set-approval-for-all
+
+Approve or revoke an operator for all tokens owned by the caller.
+
+```bash
+hcli contract-erc721 set-approval-for-all --contract my-nft --operator bob --approved true
+hcli contract-erc721 set-approval-for-all -c my-nft -o bob -a false
+```
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias, contract ID, or EVM address
+</ParamField>
+
+<ParamField path="operator" type="string" required>
+  Operator account represented by alias, account ID, or EVM address
+</ParamField>
+
+<ParamField path="approved" type="string" required>
+  Value must be "true" or "false"
+</ParamField>
+
+<ParamField path="gas" type="number" default="100000">
+  Gas for function call
+</ParamField>
+
+### transfer-from
+
+Transfer a token from one address to another. Caller must be owner, approved, or approved for all.
+
+```bash
+hcli contract-erc721 transfer-from --contract my-nft --from alice --to bob --token-id 1
+```
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias, contract ID, or EVM address
+</ParamField>
+
+<ParamField path="from" type="string" required>
+  Current owner represented by alias, account ID, or EVM address
+</ParamField>
+
+<ParamField path="to" type="string" required>
+  Recipient represented by alias, account ID, or EVM address
+</ParamField>
+
+<ParamField path="token-id" type="number" required>
+  Token ID (uint256) to transfer
+</ParamField>
+
+<ParamField path="gas" type="number" default="100000">
+  Gas for function call
+</ParamField>
+
+### safe-transfer-from
+
+Safe transfer with optional data payload. Reverts if recipient is a contract that doesn't implement the receiver interface.
+
+```bash
+hcli contract-erc721 safe-transfer-from --contract my-nft --from alice --to bob --token-id 1
+hcli contract-erc721 safe-transfer-from -c my-nft -f alice -t bob -T 1 -d 0x1234
+```
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias, contract ID, or EVM address
+</ParamField>
+
+<ParamField path="from" type="string" required>
+  Current owner represented by alias, account ID, or EVM address
+</ParamField>
+
+<ParamField path="to" type="string" required>
+  Recipient represented by alias, account ID, or EVM address
+</ParamField>
+
+<ParamField path="token-id" type="number" required>
+  Token ID (uint256) to transfer
+</ParamField>
+
+<ParamField path="data" type="string">
+  Optional hex-encoded data for 4-argument overload
+</ParamField>
+
+<ParamField path="gas" type="number" default="100000">
+  Gas for function call
+</ParamField>
+
+### mint (Experimental)
+
+<Warning>
+  **EXPERIMENTAL**: This function calls a custom `mint(address to, uint256 tokenId)` function. Your contract must implement this function (e.g., via OpenZeppelin's `_mint`).
+</Warning>
+
+Mint a new token to a specified address.
+
+```bash
+hcli contract-erc721 mint --contract my-nft --to alice --token-id 1
+```
+
+<ParamField path="contract" type="string" required>
+  Smart contract ID represented by alias, contract ID, or EVM address
+</ParamField>
+
+<ParamField path="to" type="string" required>
+  Recipient address (alias, account ID, or EVM address)
+</ParamField>
+
+<ParamField path="token-id" type="number" required>
+  Token ID (uint256) to mint
+</ParamField>
+
+<ParamField path="gas" type="number" default="100000">
+  Gas for function call
+</ParamField>
+
+## Core API Integration
+
+The plugin uses these Core API services:
+
+- `api.contract` - Contract execute transaction creation
+- `api.contractQuery` - Read-only contract calls (view functions)
+- `api.txExecution` - Transaction signing and execution
+- `api.identityResolution` - Resolve alias, entity ID, or EVM address
+- `api.network` - Current network information
+- `api.logger` - Logging
+
+## Output Format
+
+All commands return structured output:
+
+- **View functions**: Return query results with contract data
+- **State-changing functions**: Return `contractId`, `network`, and `transactionId`
+- **Human-readable output**: Includes HashScan links for contract and transaction IDs
+
+Use `--format json` or `--format yaml` for machine-readable output.

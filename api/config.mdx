@@ -1,0 +1,313 @@
+---
+title: 'Config Commands'
+description: 'API reference for CLI configuration management commands'
+---
+
+## Overview
+
+The config plugin provides commands to list, get, and set configuration options for the Hiero CLI.
+
+## Commands
+
+### hcli config list
+
+List all configuration options with current values.
+
+```bash
+hcli config list
+```
+
+**Example:**
+
+```bash
+hcli config list
+```
+
+Displays:
+- Option name
+- Current value
+- Type (boolean, number, string, enum)
+- Allowed values (for enum types)
+- Description
+
+---
+
+### hcli config get
+
+Get the value of a specific configuration option.
+
+```bash
+hcli config get --option <option-name>
+```
+
+<ParamField path="--option" type="string" required>
+  Option name to read (use `list` command to see available options)
+</ParamField>
+
+**Example:**
+
+```bash
+# Get default key manager
+hcli config get --option default_key_manager
+
+# Get log level
+hcli config get --option log_level
+
+# Get ED25519 support setting
+hcli config get --option ed25519_support
+```
+
+---
+
+### hcli config set
+
+Set the value of a configuration option.
+
+```bash
+hcli config set --option <option-name> --value <value>
+```
+
+<ParamField path="--option" type="string" required>
+  Option name to set (use `list` command to check available options)
+</ParamField>
+
+<ParamField path="--value" type="string" required>
+  Value to set. Can be:
+  - Boolean: `true` or `false`
+  - Number: Any numeric value
+  - String: Any text value
+</ParamField>
+
+**Example:**
+
+```bash
+# Set key manager to encrypted
+hcli config set --option default_key_manager --value local_encrypted
+
+# Enable ED25519 support
+hcli config set --option ed25519_support --value true
+
+# Set log level to debug
+hcli config set --option log_level --value debug
+
+# Disable interactive prompts
+hcli config set --option interactive --value false
+```
+
+## Configuration Options
+
+### Key Management
+
+<ParamField path="default_key_manager" type="enum">
+  Default key manager for storing private keys
+  
+  **Allowed values:**
+  - `local` - Plain text storage (development)
+  - `local_encrypted` - AES-256-GCM encrypted storage (recommended)
+  
+  **Default:** `local`
+</ParamField>
+
+<ParamField path="ed25519_support" type="boolean">
+  Enable ED25519 key algorithm support
+  
+  **Default:** `true`
+</ParamField>
+
+### Output and Logging
+
+<ParamField path="log_level" type="enum">
+  Minimum log level for console output
+  
+  **Allowed values:**
+  - `silent` - No logs (default)
+  - `error` - Only critical errors
+  - `warn` - Warnings and errors
+  - `info` - Informational logs
+  - `debug` - Debug details
+  
+  **Default:** `silent`
+</ParamField>
+
+<ParamField path="output_format" type="enum">
+  Default output format for commands
+  
+  **Allowed values:**
+  - `human` - Human-readable format
+  - `json` - JSON format
+  
+  **Default:** `human`
+</ParamField>
+
+### Interaction
+
+<ParamField path="interactive" type="boolean">
+  Enable interactive prompts and confirmations
+  
+  **Default:** `true`
+  
+  <Info>
+    Set to `false` for CI/CD environments or script mode
+  </Info>
+</ParamField>
+
+<ParamField path="confirm_destructive" type="boolean">
+  Require confirmation for destructive operations (delete, remove, etc.)
+  
+  **Default:** `true`
+  
+  <Warning>
+    Disabling this removes safety confirmations for irreversible actions
+  </Warning>
+</ParamField>
+
+### Network
+
+<ParamField path="default_network" type="enum">
+  Default network to use when not specified
+  
+  **Allowed values:**
+  - `testnet`
+  - `mainnet`
+  - `previewnet`
+  - `localnet`
+  
+  **Default:** `testnet`
+</ParamField>
+
+### Transaction Settings
+
+<ParamField path="max_transaction_fee" type="number">
+  Maximum transaction fee in HBAR
+  
+  **Default:** `1`
+  
+  <Info>
+    Transactions exceeding this fee will fail unless explicitly overridden
+  </Info>
+</ParamField>
+
+<ParamField path="transaction_timeout" type="number">
+  Transaction execution timeout in seconds
+  
+  **Default:** `30`
+</ParamField>
+
+## Output Schemas
+
+All config commands output structured JSON when using `--output json`.
+
+### List Config Output
+
+<ResponseField name="options" type="array">
+  Array of configuration option objects
+  
+  <Expandable title="Option Object">
+    <ResponseField name="name" type="string">
+      Option name
+    </ResponseField>
+    
+    <ResponseField name="value" type="string | number | boolean">
+      Current value
+    </ResponseField>
+    
+    <ResponseField name="type" type="string">
+      Value type: `boolean`, `number`, `string`, or `enum`
+    </ResponseField>
+    
+    <ResponseField name="allowedValues" type="array" optional>
+      Allowed values for enum types
+    </ResponseField>
+    
+    <ResponseField name="description" type="string">
+      Human-readable description
+    </ResponseField>
+    
+    <ResponseField name="default" type="string | number | boolean">
+      Default value
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Get Config Output
+
+<ResponseField name="option" type="string">
+  Option name
+</ResponseField>
+
+<ResponseField name="value" type="string | number | boolean">
+  Current value
+</ResponseField>
+
+<ResponseField name="type" type="string">
+  Value type
+</ResponseField>
+
+### Set Config Output
+
+<ResponseField name="option" type="string">
+  Option name that was set
+</ResponseField>
+
+<ResponseField name="value" type="string | number | boolean">
+  New value
+</ResponseField>
+
+<ResponseField name="previousValue" type="string | number | boolean">
+  Previous value before change
+</ResponseField>
+
+## Configuration File
+
+Configuration is stored in:
+
+```
+~/.hiero-cli/config.json
+```
+
+<Warning>
+  Do not manually edit the configuration file. Use `hcli config set` instead to ensure proper validation.
+</Warning>
+
+## Environment Variables
+
+Some configuration options can be overridden with environment variables:
+
+```bash
+# Override default network
+export HIERO_NETWORK=mainnet
+
+# Override log level
+export HIERO_LOG_LEVEL=debug
+
+# Override output format
+export HIERO_OUTPUT_FORMAT=json
+
+# Disable interactive mode
+export HIERO_INTERACTIVE=false
+```
+
+## CI/CD Configuration
+
+For CI/CD environments, recommended settings:
+
+```bash
+# Disable interactive prompts
+hcli config set --option interactive --value false
+
+# Use JSON output
+hcli config set --option output_format --value json
+
+# Disable destructive confirmations (use with caution)
+hcli config set --option confirm_destructive --value false
+
+# Set appropriate log level
+hcli config set --option log_level --value error
+```
+
+## Related Documentation
+
+- [Config Plugin Guide](/plugins/config)
+- [Configuration Guide](/configuration)
+- [CI/CD Integration](/guides/ci-cd-integration)
+- [Script Mode](/commands/script-mode)

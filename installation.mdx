@@ -1,0 +1,259 @@
+---
+title: Installation
+description: Install Hiero CLI via npm, Homebrew, or from source
+---
+
+## Quick Install
+
+The easiest way to get started with Hiero CLI is to install it globally via npm or Homebrew.
+
+<Tabs>
+  <Tab title="npm">
+    Install Hiero CLI globally using npm:
+
+    ```bash
+    npm install -g @hiero-ledger/hiero-cli
+    ```
+
+    Once installed, verify the installation:
+
+    ```bash
+    hcli --version
+    ```
+
+    You can now use the `hcli` command from anywhere in your terminal.
+  </Tab>
+
+  <Tab title="Homebrew">
+    Install Hiero CLI using Homebrew (macOS users):
+
+    ```bash
+    brew install hiero-ledger/tools/hiero-cli
+    ```
+
+    Verify the installation:
+
+    ```bash
+    hcli --version
+    ```
+  </Tab>
+</Tabs>
+
+<Note>
+  **Node.js Requirement**: Hiero CLI requires Node.js version **18.0.0 or higher**. Check your version with `node -v`. If needed, download the latest version from [nodejs.org](https://nodejs.org/).
+</Note>
+
+## Basic Usage
+
+After installation, you can start using the CLI immediately:
+
+```bash
+# View all available commands
+hcli --help
+
+# Check account balance
+hcli account balance --account 0.0.123456
+
+# Transfer HBAR
+hcli hbar transfer --to 0.0.123456 --amount 10
+```
+
+<Tip>
+  On first run, the CLI will automatically launch an **initialization wizard** when you execute a command that requires an operator (like transferring HBAR). The wizard will guide you through setting up your operator account and credentials.
+</Tip>
+
+## Installation from Source
+
+For developers who want to contribute or run the latest development version:
+
+<Steps>
+  <Step title="Install Prerequisites">
+    Ensure you have the following installed:
+
+    - **Node.js 18.0.0+**: Check with `node -v` ([Download](https://nodejs.org/))
+    - **Git**: Check with `git --version` ([Download](https://git-scm.com/))
+  </Step>
+
+  <Step title="Clone the Repository">
+    ```bash
+    git clone https://github.com/hiero-ledger/hiero-cli.git
+    cd hiero-cli
+    ```
+  </Step>
+
+  <Step title="Install Dependencies">
+    ```bash
+    npm install
+    ```
+  </Step>
+
+  <Step title="Build the Package">
+    ```bash
+    npm run build
+    ```
+
+    This compiles the TypeScript source code and prepares all plugins.
+  </Step>
+
+  <Step title="Verify Installation">
+    ```bash
+    node dist/hiero-cli.js --help
+    ```
+
+    You should see the list of available commands.
+  </Step>
+</Steps>
+
+### Setting Up an Alias (Optional)
+
+When running from source, you can create a shell alias to avoid typing the full path:
+
+<Tabs>
+  <Tab title="macOS / Linux (bash/zsh)">
+    Add this line to your `~/.bashrc`, `~/.bash_profile`, or `~/.zshrc`:
+
+    ```bash
+    alias hcli="node /path/to/hiero-cli/dist/hiero-cli.js"
+    ```
+
+    Replace `/path/to/hiero-cli` with the actual path to your installation.
+
+    Then reload your shell:
+
+    ```bash
+    # For bash
+    source ~/.bashrc
+    # or
+    source ~/.bash_profile
+
+    # For zsh
+    source ~/.zshrc
+    ```
+  </Tab>
+
+  <Tab title="Windows (PowerShell)">
+    First, check if your PowerShell profile exists:
+
+    ```powershell
+    Test-Path $PROFILE
+    ```
+
+    If it doesn't exist, create it:
+
+    ```powershell
+    New-Item -ItemType File -Path $PROFILE -Force
+    ```
+
+    Open the profile file and add this function:
+
+    ```powershell
+    function hcli {
+        node C:\path\to\hiero-cli\dist\hiero-cli.js @args
+    }
+    ```
+
+    Replace `C:\path\to\hiero-cli` with the actual path to your installation.
+
+    Reload your PowerShell:
+
+    ```powershell
+    . $PROFILE
+    ```
+  </Tab>
+</Tabs>
+
+## Hedera Account Setup
+
+To interact with the Hedera network, you'll need a Hedera account. If you don't have one:
+
+<Steps>
+  <Step title="Create a Hedera Account">
+    Visit the [Hedera Portal](https://portal.hedera.com/) and create a new account.
+  </Step>
+
+  <Step title="Save Your Credentials">
+    During account creation, you'll receive:
+    - **Account ID** (format: `0.0.123456`)
+    - **Private Key** (DER encoded)
+
+    <Warning>
+      Store these credentials securely! You'll need them to configure the CLI operator.
+    </Warning>
+  </Step>
+
+  <Step title="Fund Your Account">
+    Ensure your account has at least **1 HBAR** to cover transaction fees.
+
+    For testnet, you can get free HBAR from the [Hedera Testnet Faucet](https://portal.hedera.com/faucet).
+  </Step>
+</Steps>
+
+## Verifying Your Installation
+
+Confirm everything is working correctly:
+
+```bash
+# Check CLI version
+hcli --version
+
+# View available commands
+hcli --help
+
+# List available networks
+hcli network list
+```
+
+<Note>
+  The CLI uses **testnet** as the default network. You can change this later using `hcli network use --global <network>`.
+</Note>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Command not found: hcli">
+    If you get "command not found" after npm installation:
+
+    1. Make sure npm's global bin directory is in your PATH
+    2. Find your npm global bin path: `npm config get prefix`
+    3. Add it to your PATH in your shell profile (e.g., `~/.bashrc` or `~/.zshrc`):
+       ```bash
+       export PATH="$(npm config get prefix)/bin:$PATH"
+       ```
+    4. Reload your shell or open a new terminal
+  </Accordion>
+
+  <Accordion title="Node.js version too old">
+    If you see an error about Node.js version:
+
+    1. Check your current version: `node -v`
+    2. Install Node.js 18.0.0 or higher from [nodejs.org](https://nodejs.org/)
+    3. Consider using a version manager like [nvm](https://github.com/nvm-sh/nvm) to manage multiple Node.js versions
+  </Accordion>
+
+  <Accordion title="Permission denied errors">
+    If you encounter permission errors during npm installation:
+
+    **Option 1**: Use a Node version manager (recommended)
+    - Install [nvm](https://github.com/nvm-sh/nvm) and use it to install Node.js
+
+    **Option 2**: Change npm's default directory
+    - Follow the [npm guide](https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally)
+
+    **Option 3**: Use npx (no installation required)
+    ```bash
+    npx @hiero-ledger/hiero-cli --help
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Quick Start" icon="rocket" href="/quickstart">
+    Follow our quick start guide to create your first account and transfer HBAR
+  </Card>
+  
+  <Card title="Configuration" icon="gear" href="/configuration">
+    Learn how to configure networks, operators, and security settings
+  </Card>
+</CardGroup>

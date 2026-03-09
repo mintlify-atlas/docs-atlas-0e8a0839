@@ -1,0 +1,417 @@
+---
+title: 'Contract Plugin'
+description: 'Compile and deploy Solidity smart contracts on Hedera'
+---
+
+## Overview
+
+The Contract plugin manages smart contract compilation, deployment, and verification on the Hedera network. Deploy custom Solidity contracts or use built-in ERC-20 and ERC-721 templates.
+
+## Commands
+
+<CardGroup cols={2}>
+  <Card title="create" icon="plus" href="#create">
+    Compile and deploy smart contract
+  </Card>
+  <Card title="list" icon="list" href="#list">
+    List all contracts
+  </Card>
+  <Card title="import" icon="download" href="#import">
+    Import existing contract
+  </Card>
+  <Card title="delete" icon="trash" href="#delete">
+    Delete contract from state
+  </Card>
+</CardGroup>
+
+---
+
+## create
+
+Compile a Solidity file, deploy the contract to Hedera, and verify it on HashScan.
+
+### Syntax
+
+```bash
+hcli contract create --name <name> [--file <path> | --default <template>] [options]
+```
+
+<Note>
+  Either `--file` or `--default` must be provided (mutually exclusive).
+</Note>
+
+### Options
+
+<ParamField path="name" type="string" required>
+  Smart contract name/alias in the state.
+</ParamField>
+
+<ParamField path="file" type="string">
+  Path to Solidity file (absolute or relative). Required when not using `--default`.
+</ParamField>
+
+<ParamField path="default" type="string">
+  Use built-in contract template: `erc20` or `erc721`. Required when not using `--file`.
+</ParamField>
+
+<ParamField path="base-path" type="string">
+  Base path for contract imports. Defaults to:
+  - Current directory (with `--file`)
+  - Package root (with `--default`)
+</ParamField>
+
+<ParamField path="gas" type="number" default="2000000">
+  Gas for contract creation.
+</ParamField>
+
+<ParamField path="admin-key" type="string">
+  Admin key for the contract. Can be:
+  - Account with key: `0.0.123456:privateKey`
+  - Public key: `{ed25519|ecdsa}:public:{public-key}`
+  - Private key: `{ed25519|ecdsa}:private:{private-key}`
+  - Account ID, account name/alias, or key reference
+</ParamField>
+
+<ParamField path="memo" type="string">
+  Smart contract memo (max 100 characters).
+</ParamField>
+
+<ParamField path="solidity-version" type="string">
+  Solidity compiler version (e.g., `0.8.20`).
+</ParamField>
+
+<ParamField path="constructor-parameter" type="string" repeatable>
+  Constructor arguments. Can be specified multiple times.
+  
+  With `--default`, optional (defaults apply).
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted`. Defaults to config setting.
+</ParamField>
+
+### Examples
+
+#### Deploy Custom Contract
+
+```bash
+# Basic deployment
+hcli contract create \
+  --name token-contract \
+  --file ./Token.sol \
+  --constructor-parameter "MyToken" \
+  --constructor-parameter "MTK" \
+  --constructor-parameter "1000000"
+
+# With base path and admin key
+hcli contract create \
+  --name token-contract \
+  --file ./Token.sol \
+  --base-path ./contracts \
+  --admin-key operator-name \
+  --constructor-parameter "MyToken" \
+  --constructor-parameter "MTK"
+
+# With specific Solidity version
+hcli contract create \
+  --name my-contract \
+  --file ./MyContract.sol \
+  --solidity-version 0.8.20 \
+  --gas 3000000
+```
+
+#### Deploy Built-in ERC-20 Template
+
+```bash
+# Default constructor params: FungibleToken, FTK, 1000000
+hcli contract create --name my-token --default erc20
+
+# Custom constructor params
+hcli contract create \
+  --name my-token \
+  --default erc20 \
+  --constructor-parameter "CustomToken" \
+  --constructor-parameter "CTK" \
+  --constructor-parameter "500000"
+```
+
+#### Deploy Built-in ERC-721 Template
+
+```bash
+# Default constructor params: NonFungibleToken, NFTK
+hcli contract create --name my-nft --default erc721
+
+# Custom constructor params
+hcli contract create \
+  --name my-nft \
+  --default erc721 \
+  --constructor-parameter "CustomNFT" \
+  --constructor-parameter "CNFT"
+```
+
+### Output
+
+**Human-readable:**
+```
+✅ Contract deployed successfully!
+   Contract ID: 0.0.123456
+   Contract Name: Token
+   EVM Address: 0x1234567890abcdef...
+   Alias: my-token
+   Network: testnet
+   Transaction ID: 0.0.2@1700000000.123456789
+   HashScan: https://hashscan.io/testnet/contract/0.0.123456
+```
+
+**JSON:**
+```json
+{
+  "contractId": "0.0.123456",
+  "contractName": "Token",
+  "contractEvmAddress": "0x1234567890abcdef...",
+  "alias": "my-token",
+  "network": "testnet",
+  "transactionId": "0.0.2@1700000000.123456789",
+  "adminPublicKey": "302a300506032b6570032100..."
+}
+```
+
+---
+
+## list
+
+List all deployed contracts stored in the state across all networks.
+
+### Syntax
+
+```bash
+hcli contract list
+```
+
+### Examples
+
+```bash
+hcli contract list
+```
+
+### Output
+
+**Human-readable:**
+```
+Contracts:
+
+1. my-token (Token)
+   Contract ID: 0.0.123456
+   EVM Address: 0x1234567890abcdef...
+   Network: testnet
+   HashScan: https://hashscan.io/testnet/contract/0.0.123456
+
+2. my-nft (NonFungibleToken)
+   Contract ID: 0.0.123457
+   EVM Address: 0xabcdef1234567890...
+   Network: testnet
+   HashScan: https://hashscan.io/testnet/contract/0.0.123457
+
+Total: 2 contracts
+```
+
+**JSON:**
+```json
+{
+  "contracts": [
+    {
+      "contractId": "0.0.123456",
+      "contractName": "Token",
+      "contractEvmAddress": "0x1234567890abcdef...",
+      "alias": "my-token",
+      "network": "testnet",
+      "adminPublicKey": "302a..."
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+---
+
+## import
+
+Import an existing contract from Hedera network by contract ID or EVM address.
+
+### Syntax
+
+```bash
+hcli contract import --contract <id-or-address> [options]
+```
+
+### Options
+
+<ParamField path="contract" type="string" required>
+  Contract ID (0.0.xxx) or EVM address (0x...) to import from Hedera network.
+</ParamField>
+
+<ParamField path="alias" type="string">
+  Optional alias for the imported contract.
+</ParamField>
+
+<ParamField path="name" type="string">
+  Optional name of the imported contract.
+</ParamField>
+
+<ParamField path="verified" type="boolean" default="false">
+  Whether the contract is verified on Hashscan.
+</ParamField>
+
+### Examples
+
+```bash
+# Import by contract ID
+hcli contract import --contract 0.0.123456 --alias imported-contract
+
+# Import by EVM address
+hcli contract import --contract 0x1234567890abcdef... --alias my-contract
+
+# Import verified contract
+hcli contract import \
+  --contract 0.0.123456 \
+  --alias verified-contract \
+  --name Token \
+  --verified true
+```
+
+### Output
+
+```json
+{
+  "contractId": "0.0.123456",
+  "contractName": "Token",
+  "contractEvmAddress": "0x1234567890abcdef...",
+  "alias": "imported-contract",
+  "network": "testnet",
+  "verified": true
+}
+```
+
+---
+
+## delete
+
+Remove contract information from state by contract ID or alias. This only removes the contract from local state, not from the Hedera network.
+
+### Syntax
+
+```bash
+hcli contract delete --contract <id-or-alias>
+```
+
+### Options
+
+<ParamField path="contract" type="string" required>
+  Contract ID (0.0.xxx) or alias to delete from state.
+</ParamField>
+
+### Examples
+
+```bash
+# Delete by alias
+hcli contract delete --contract my-token
+
+# Delete by contract ID
+hcli contract delete --contract 0.0.123456
+```
+
+### Output
+
+```json
+{
+  "contractId": "0.0.123456",
+  "deleted": true
+}
+```
+
+---
+
+## Built-in Templates
+
+### ERC-20 Template
+
+Standard ERC-20 fungible token contract.
+
+**Default Constructor Parameters:**
+- Token Name: `FungibleToken`
+- Token Symbol: `FTK`
+- Initial Supply: `1000000`
+
+**Usage:**
+```bash
+hcli contract create --name my-token --default erc20
+```
+
+**With Custom Parameters:**
+```bash
+hcli contract create \
+  --name my-token \
+  --default erc20 \
+  -c "MyToken" \
+  -c "MTK" \
+  -c "5000000"
+```
+
+### ERC-721 Template
+
+Standard ERC-721 non-fungible token contract.
+
+**Default Constructor Parameters:**
+- Token Name: `NonFungibleToken`
+- Token Symbol: `NFTK`
+
+**Usage:**
+```bash
+hcli contract create --name my-nft --default erc721
+```
+
+**With Custom Parameters:**
+```bash
+hcli contract create \
+  --name my-nft \
+  --default erc721 \
+  -c "CustomNFT" \
+  -c "CNFT"
+```
+
+---
+
+## Contract Verification
+
+Contracts are automatically verified on HashScan after deployment:
+
+- **mainnet, testnet, previewnet**: Automatic verification
+- **localnet**: Verification skipped (not supported)
+
+---
+
+## State Storage
+
+Contract data is stored in the `contract-contracts` namespace:
+
+```typescript
+interface ContractData {
+  contractId: string;         // Hedera contract ID (0.0.xxxxx)
+  contractName: string;       // Contract name from Solidity source
+  contractEvmAddress: string; // Deployed EVM address
+  adminPublicKey?: string;    // Optional admin public key
+  network: SupportedNetwork;  // Network
+  memo?: string;              // Optional memo (max 100 chars)
+  verified?: boolean;         // Contract verification status
+}
+```
+
+Aliases are registered in the alias service with type `contract` for name resolution.
+
+---
+
+## See Also
+
+- [Contract ERC-20 Plugin](/plugins/contract-erc20) - Interact with ERC-20 contracts
+- [Account Plugin](/plugins/account) - Create accounts for contract interaction
+- [HBAR Plugin](/plugins/hbar) - Fund contracts with HBAR

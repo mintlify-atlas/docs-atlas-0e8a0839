@@ -1,0 +1,235 @@
+---
+title: 'Plugins Overview'
+description: 'Complete guide to Hiero CLI plugins for account, token, HBAR, and contract management'
+---
+
+## What are Plugins?
+
+Hiero CLI uses a plugin architecture to organize functionality into modular, specialized command groups. Each plugin provides commands for managing specific aspects of the Hedera network:
+
+- **Account Plugin** - Create and manage Hedera accounts
+- **Token Plugin** - Create and manage fungible and non-fungible tokens (HTS)
+- **HBAR Plugin** - Transfer HBAR between accounts
+- **Contract Plugin** - Compile and deploy smart contracts
+- **Contract ERC-20 Plugin** - Interact with ERC-20 token contracts
+
+## Plugin Architecture
+
+All plugins follow these principles:
+
+- **Stateless**: Plugins are functionally stateless
+- **Dependency Injection**: Services are injected into command handlers
+- **Manifest-Driven**: Capabilities declared via manifest files
+- **Namespace Isolation**: Each plugin has its own state namespace
+- **Type Safety**: Full TypeScript support with Zod validation
+- **Structured Output**: All commands return `CommandResult` with validated schemas
+
+## Using Plugins
+
+### Basic Command Syntax
+
+All plugin commands follow this pattern:
+
+```bash
+hcli <plugin> <command> [options]
+```
+
+**Examples:**
+```bash
+# Create an account
+hcli account create --balance 100 --name alice
+
+# Create a fungible token
+hcli token create-ft --token-name "My Token" --symbol "MTK" --decimals 2
+
+# Transfer HBAR
+hcli hbar transfer --amount 10 --from alice --to bob
+
+# Deploy a contract
+hcli contract create --name my-contract --file ./MyContract.sol
+
+# Call ERC-20 function
+hcli contract-erc20 balance-of --contract my-token --account alice
+```
+
+### Common Patterns
+
+#### Naming and Aliases
+
+Most resources can be referenced by **alias** (name) or **ID**:
+
+```bash
+# Using alias
+hcli account balance --account alice
+
+# Using account ID
+hcli account balance --account 0.0.123456
+```
+
+#### Account References
+
+Accounts can be specified in multiple formats:
+
+- **Alias**: `alice` (resolved via alias service)
+- **Account ID**: `0.0.123456`
+- **Account with key**: `0.0.123456:302e020100300506032b657004220420...`
+- **Key reference**: `kr_xxx`
+
+#### Amount Formats
+
+Amounts support display units and base units:
+
+```bash
+# Display units (default) - applies decimals
+hcli token mint-ft --token mytoken --amount 100
+
+# Base units (raw) - append "t" suffix
+hcli token mint-ft --token mytoken --amount 100t
+
+# HBAR transfers
+hcli hbar transfer --amount 1        # 1 HBAR
+hcli hbar transfer --amount 100t     # 100 tinybar
+```
+
+#### Key Manager
+
+Most commands support `--key-manager` to specify storage mode:
+
+```bash
+hcli account create --balance 100 --key-manager local
+hcli account create --balance 100 --key-manager local_encrypted
+```
+
+Default key manager is set via:
+```bash
+hcli config set -o default_key_manager -v local_encrypted
+```
+
+## Output Formats
+
+All commands support two output formats:
+
+### Human-Readable (default)
+
+```bash
+hcli account create --balance 100 --name alice
+```
+
+```
+✅ Account created successfully: 0.0.123456
+   Name: alice
+   Type: ecdsa
+   Network: testnet
+   Transaction ID: 0.0.2@1700000000.123456789
+   EVM Address: 0x1234567890abcdef...
+   Public Key: 302a300506032b6570032100...
+```
+
+### JSON Output
+
+```bash
+hcli account create --balance 100 --name alice --format json
+```
+
+```json
+{
+  "accountId": "0.0.123456",
+  "name": "alice",
+  "type": "ecdsa",
+  "network": "testnet",
+  "transactionId": "0.0.2@1700000000.123456789",
+  "evmAddress": "0x1234567890abcdef...",
+  "publicKey": "302a300506032b6570032100..."
+}
+```
+
+## State Management
+
+Each plugin maintains its own namespaced state:
+
+| Plugin         | Namespace            | Stores                           |
+| -------------- | -------------------- | -------------------------------- |
+| Account        | `account-accounts`   | Account data, keys, names        |
+| Token          | `token-tokens`       | Token metadata, keys, properties |
+| Contract       | `contract-contracts` | Contract IDs, addresses, ABIs    |
+
+State is stored per network (mainnet, testnet, previewnet, localnet).
+
+## Available Plugins
+
+<CardGroup cols={2}>
+  <Card title="Account Plugin" icon="user" href="/plugins/account">
+    Create, import, and manage Hedera accounts
+  </Card>
+  
+  <Card title="Token Plugin" icon="coins" href="/plugins/token">
+    Create and manage fungible and non-fungible tokens
+  </Card>
+  
+  <Card title="HBAR Plugin" icon="dollar-sign" href="/plugins/hbar">
+    Transfer HBAR between accounts
+  </Card>
+  
+  <Card title="Contract Plugin" icon="file-code" href="/plugins/contract">
+    Compile and deploy Solidity smart contracts
+  </Card>
+  
+  <Card title="Contract ERC-20" icon="code" href="/plugins/contract-erc20">
+    Interact with ERC-20 token contracts
+  </Card>
+</CardGroup>
+
+## Error Handling
+
+All commands use typed `CliError` instances for consistent error handling. Errors include:
+
+- Error code and message
+- Contextual information
+- Suggestions for resolution
+
+**Example error:**
+```bash
+hcli account balance --account nonexistent
+```
+
+```
+❌ Error: Account not found
+   Account: nonexistent
+   
+   Suggestion: Check the account name or ID. Use 'hcli account list' to see all accounts.
+```
+
+## Security
+
+### Key Storage
+
+Private keys are stored securely via the Key Management Service (KMS):
+
+- **Local mode**: Plain text storage (development only)
+- **Local encrypted mode**: AES-256-GCM encryption
+
+Keys are referenced by `keyRefId` - no raw private keys in state.
+
+### Network Isolation
+
+All state is isolated per network. Switching networks automatically uses the correct state:
+
+```bash
+# Set network
+hcli config set-network testnet
+
+# All commands now use testnet state
+hcli account list  # Shows testnet accounts only
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Account Plugin" icon="user" href="/plugins/account">
+    Start by creating accounts
+  </Card>
+  
+  <Card title="Token Plugin" icon="coins" href="/plugins/token">
+    Create your first token
+  </Card>
+</CardGroup>

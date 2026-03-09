@@ -1,0 +1,283 @@
+---
+title: 'HBAR Plugin'
+description: 'Transfer HBAR between accounts on Hedera'
+---
+
+## Overview
+
+The HBAR plugin provides HBAR transfer functionality for the Hiero CLI. Transfer HBAR between accounts using names, account IDs, or account-key pairs.
+
+## Commands
+
+<Card title="transfer" icon="arrow-right-arrow-left" href="#transfer">
+  Transfer HBAR between accounts
+</Card>
+
+---
+
+## transfer
+
+Transfer HBAR (tinybars) from one account to another.
+
+### Syntax
+
+```bash
+hcli hbar transfer --amount <amount> --to <account> [options]
+```
+
+### Options
+
+<ParamField path="amount" type="string" required>
+  Amount to transfer. Default: display units (HBAR). Add "t" for base units (tinybars).
+  
+  **Examples:**
+  - `1` - 1 HBAR (100,000,000 tinybars)
+  - `100t` - 100 tinybars
+  - `0.5` - 0.5 HBAR (50,000,000 tinybars)
+</ParamField>
+
+<ParamField path="to" type="string" required>
+  Account ID or name to transfer to.
+  
+  **Examples:**
+  - `alice` (account alias)
+  - `0.0.123456` (account ID)
+</ParamField>
+
+<ParamField path="from" type="string">
+  Account to transfer from. Format as:
+  - Account alias: `alice`
+  - Account with key: `0.0.123456:privateKey`
+  - Key reference: `kr_xxx`
+  
+  Defaults to operator account.
+</ParamField>
+
+<ParamField path="memo" type="string">
+  Memo for the transfer (optional).
+</ParamField>
+
+<ParamField path="key-manager" type="string">
+  Key manager to use: `local` or `local_encrypted`. Defaults to config setting.
+</ParamField>
+
+### Examples
+
+```bash
+# Transfer using account names
+hcli hbar transfer --amount 1 --from alice --to bob
+
+# Transfer using account IDs
+hcli hbar transfer --amount 5 --from 0.0.123456 --to 0.0.789012
+
+# Transfer from operator (--from omitted)
+hcli hbar transfer --amount 10 --to alice
+
+# Transfer with memo
+hcli hbar transfer --amount 2 --from alice --to bob --memo "Payment for services"
+
+# Transfer in tinybars
+hcli hbar transfer --amount 100000000t --from alice --to bob
+
+# Transfer with account-key pair
+hcli hbar transfer \
+  --amount 1 \
+  --from 0.0.123456:302e020100300506032b657004220420... \
+  --to 0.0.789012
+```
+
+### Output
+
+**Human-readable:**
+```
+✅ HBAR transfer successful!
+   From: 0.0.123456 (alice)
+   To: 0.0.789012 (bob)
+   Amount: 1 HBAR (100,000,000 tinybars)
+   Memo: Payment for services
+   Transaction ID: 0.0.123456@1700000000.123456789
+   Network: testnet
+```
+
+**JSON:**
+```json
+{
+  "transactionId": "0.0.123456@1700000000.123456789",
+  "from": "0.0.123456",
+  "to": "0.0.789012",
+  "amount": "100000000",
+  "memo": "Payment for services",
+  "network": "testnet"
+}
+```
+
+---
+
+## Amount Formats
+
+The HBAR plugin supports two amount formats:
+
+### Display Units (HBAR)
+
+Default format. 1 HBAR = 100,000,000 tinybars.
+
+```bash
+# 1 HBAR
+hcli hbar transfer --amount 1 --to alice
+
+# 0.5 HBAR (50,000,000 tinybars)
+hcli hbar transfer --amount 0.5 --to alice
+
+# 100 HBAR
+hcli hbar transfer --amount 100 --to alice
+```
+
+### Base Units (Tinybars)
+
+Append "t" suffix for raw tinybar amounts.
+
+```bash
+# 100 tinybars
+hcli hbar transfer --amount 100t --to alice
+
+# 100,000,000 tinybars (1 HBAR)
+hcli hbar transfer --amount 100000000t --to alice
+```
+
+---
+
+## Account Resolution
+
+The HBAR plugin supports multiple account reference formats:
+
+### By Alias (Name)
+
+Accounts created or imported with `--name` can be referenced by alias:
+
+```bash
+hcli hbar transfer --amount 1 --from alice --to bob
+```
+
+### By Account ID
+
+Use Hedera account ID format:
+
+```bash
+hcli hbar transfer --amount 1 --from 0.0.123456 --to 0.0.789012
+```
+
+### By Account-Key Pair
+
+Provide account ID and private key:
+
+```bash
+hcli hbar transfer \
+  --amount 1 \
+  --from 0.0.123456:302e020100300506032b657004220420... \
+  --to 0.0.789012
+```
+
+### Using Operator
+
+Omit `--from` to use the operator account from network configuration:
+
+```bash
+hcli hbar transfer --amount 1 --to alice
+```
+
+---
+
+## Signing Flow
+
+The plugin intelligently determines which key to use for signing:
+
+1. **Account-key pair** - Imports the key and uses it for signing
+2. **Name with keyRefId** - Uses registered key via alias service
+3. **Account in state** - Looks up account by ID or name, uses its keyRefId
+4. **Default operator** - Falls back to operator credentials from network configuration
+
+---
+
+## Common Use Cases
+
+### Fund a New Account
+
+```bash
+# Create account
+hcli account create --balance 0 --name charlie
+
+# Fund from operator
+hcli hbar transfer --amount 10 --to charlie
+```
+
+### Transfer Between Named Accounts
+
+```bash
+hcli hbar transfer --amount 5 --from alice --to bob --memo "Lunch"
+```
+
+### Transfer Using Raw Account IDs
+
+```bash
+hcli hbar transfer --amount 1 --from 0.0.123456 --to 0.0.789012
+```
+
+### Transfer with External Key
+
+```bash
+hcli hbar transfer \
+  --amount 1 \
+  --from 0.0.123456:302e020100300506032b657004220420abc123... \
+  --to 0.0.789012
+```
+
+---
+
+## Error Handling
+
+### Insufficient Balance
+
+```bash
+hcli hbar transfer --amount 1000000 --from alice --to bob
+```
+
+```
+❌ Error: Insufficient balance
+   Account: 0.0.123456 (alice)
+   Balance: 100 HBAR
+   Required: 1000000 HBAR
+```
+
+### Account Not Found
+
+```bash
+hcli hbar transfer --amount 1 --from nonexistent --to bob
+```
+
+```
+❌ Error: Account not found
+   Account: nonexistent
+   
+   Suggestion: Check the account name or ID. Use 'hcli account list' to see all accounts.
+```
+
+### Invalid Amount
+
+```bash
+hcli hbar transfer --amount invalid --to alice
+```
+
+```
+❌ Error: Invalid amount format
+   Amount: invalid
+   
+   Expected: Number or number with "t" suffix (e.g., "1" or "100t")
+```
+
+---
+
+## See Also
+
+- [Account Plugin](/plugins/account) - Create and manage accounts
+- [Token Plugin](/plugins/token) - Transfer tokens
+- [Configuration](/configuration) - Configure operator and network settings

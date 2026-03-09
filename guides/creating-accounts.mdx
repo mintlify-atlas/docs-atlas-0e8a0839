@@ -1,0 +1,322 @@
+---
+title: Creating and Managing Accounts
+description: Step-by-step guide to creating and managing Hedera accounts with Hiero CLI
+---
+
+This guide walks you through creating and managing Hedera accounts using Hiero CLI. You'll learn how to create accounts, import existing ones, check balances, and manage your account registry.
+
+## Prerequisites
+
+Before you begin:
+
+- Install Hiero CLI (see [Installation](/installation))
+- Have an operator account configured (see [Quickstart](/quickstart))
+- Ensure your operator account has sufficient HBAR (at least 1 HBAR recommended)
+
+## Creating Your First Account
+
+<Steps>
+  <Step title="Set up your network and operator">
+    First, configure your operator credentials for the network you want to use:
+
+    ```bash
+    # Switch to testnet
+    hcli network use --global testnet
+
+    # Set operator credentials
+    hcli network set-operator \
+      --operator 0.0.123456:302e020100300506032b657004220420... \
+      --network testnet
+    ```
+
+    <Tip>
+      When running interactively for the first time, the CLI will automatically launch an initialization wizard to help you configure your operator account.
+    </Tip>
+  </Step>
+
+  <Step title="Create a new account">
+    Create a new account with a starting balance and optional parameters:
+
+    ```bash
+    hcli account create \
+      --name my-testnet-account \
+      --balance 10 \
+      --auto-associations 10
+    ```
+
+    **Expected output:**
+    ```
+    ✅ Account created successfully: 0.0.789012
+       Name: my-testnet-account
+       Network: testnet
+       Balance: 10 HBAR
+       Public Key: 302a300506032b6570032100...
+       EVM Address: 0x1234567890abcdef...
+       Transaction ID: 0.0.123456@1700000000.123456789
+    ```
+
+    <Tip>
+      The `--auto-associations` flag specifies how many token associations this account can automatically accept without requiring explicit association transactions.
+    </Tip>
+  </Step>
+
+  <Step title="Verify the account was created">
+    Check that your account appears in the CLI's account registry:
+
+    ```bash
+    hcli account list
+    ```
+
+    **Expected output:**
+    ```
+    📋 Accounts stored in CLI state:
+
+    Account Name           Account ID      Network    EVM Address
+    ───────────────────────────────────────────────────────────────
+    my-testnet-account     0.0.789012      testnet    0x1234567890abcdef...
+    
+    Total accounts: 1
+    ```
+  </Step>
+</Steps>
+
+## Importing Existing Accounts
+
+If you already have a Hedera account, you can import it into the CLI:
+
+<Steps>
+  <Step title="Import with account ID and private key">
+    ```bash
+    hcli account import \
+      --id 0.0.456789 \
+      --key 302e020100300506032b657004220420... \
+      --name my-imported-account
+    ```
+
+    **Expected output:**
+    ```
+    ✅ Account imported successfully: 0.0.456789
+       Name: my-imported-account
+       Network: testnet
+    ```
+  </Step>
+
+  <Step title="Choose key storage method">
+    By default, the CLI uses the key manager configured in your settings. You can override this:
+
+    ```bash
+    # Use encrypted storage (recommended for production)
+    hcli account import \
+      --id 0.0.456789 \
+      --key 302e020100300506032b657004220420... \
+      --name production-account \
+      --key-manager local_encrypted
+
+    # Use plain text storage (for testing only)
+    hcli account import \
+      --id 0.0.456789 \
+      --key 302e020100300506032b657004220420... \
+      --name test-account \
+      --key-manager local
+    ```
+
+    <Warning>
+      The `local` key manager stores private keys in plain text. Only use this for development and testing. For production, always use `local_encrypted`.
+    </Warning>
+  </Step>
+</Steps>
+
+## Checking Account Balances
+
+<Steps>
+  <Step title="Check HBAR balance">
+    View your account's HBAR balance:
+
+    ```bash
+    # Using account name
+    hcli account balance --account my-testnet-account --hbar-only
+
+    # Using account ID
+    hcli account balance --account 0.0.789012 --hbar-only
+    ```
+
+    **Expected output:**
+    ```
+    Account: my-testnet-account (0.0.789012)
+    HBAR Balance: 10.00000000 ℏ
+    ```
+  </Step>
+
+  <Step title="View complete balance (HBAR + tokens)">
+    To see all token balances in addition to HBAR:
+
+    ```bash
+    hcli account balance --account my-testnet-account
+    ```
+
+    **Expected output:**
+    ```
+    Account: my-testnet-account (0.0.789012)
+    HBAR Balance: 9.95000000 ℏ
+
+    Token Balances:
+    Token ID      Symbol    Balance
+    ─────────────────────────────────
+    0.0.123456    MTK       1000.00
+    0.0.234567    NFT       3 NFTs
+
+    Total tokens: 2
+    ```
+  </Step>
+</Steps>
+
+## Viewing Account Details
+
+Get comprehensive information about an account from the Hedera Mirror Node:
+
+```bash
+hcli account view --account my-testnet-account
+```
+
+**Expected output:**
+```
+📋 Account Details:
+
+Account ID: 0.0.789012
+Alias: my-testnet-account
+EVM Address: 0x1234567890abcdef...
+Balance: 9.95000000 ℏ
+Auto Renew Period: 7776000 seconds (90 days)
+Max Automatic Token Associations: 10
+Key: 302a300506032b6570032100...
+Created: 2026-03-09T10:30:00.000Z
+```
+
+## Managing Multiple Accounts
+
+Here's a complete workflow for managing multiple accounts:
+
+```bash
+# Create accounts with different balances
+hcli account create --name alice --balance 10
+hcli account create --name bob --balance 5
+hcli account create --name charlie --balance 1
+
+# List all accounts
+hcli account list
+
+# Check each account's balance
+hcli account balance --account alice --hbar-only
+hcli account balance --account bob --hbar-only
+hcli account balance --account charlie --hbar-only
+```
+
+## Deleting Accounts from the Registry
+
+<Warning>
+  This only removes the account from your local CLI registry. It does NOT delete the account from the Hedera network.
+</Warning>
+
+```bash
+# Delete a single account from the registry
+hcli account delete --account my-testnet-account
+
+# Clear all accounts from the registry (requires confirmation)
+hcli account clear
+```
+
+## Advanced Account Creation Options
+
+### Custom Key Algorithm
+
+By default, accounts use ECDSA keys. The key type is determined automatically based on your operator configuration.
+
+### Specifying a Payer Account
+
+You can specify a different account to pay for the creation transaction:
+
+```bash
+hcli account create \
+  --name new-account \
+  --balance 5 \
+  --payer my-funding-account
+```
+
+### Creating Accounts Across Networks
+
+Create accounts on different networks:
+
+```bash
+# Create on testnet
+hcli account create --name testnet-account --balance 10 --network testnet
+
+# Create on previewnet
+hcli account create --name preview-account --balance 10 --network previewnet
+
+# List accounts shows network for each
+hcli account list
+```
+
+## Security Best Practices
+
+<Tip>
+  **Key Storage Recommendations:**
+  - Use `local_encrypted` key manager for any accounts handling real value
+  - Set it as your default: `hcli config set -o default_key_manager -v local_encrypted`
+  - Only use `local` key manager for testing and development
+  - Never commit your `~/.hiero-cli/state/` directory to version control
+</Tip>
+
+## Common Issues and Solutions
+
+### Insufficient Balance Error
+
+If you see "insufficient balance" when creating an account:
+
+1. Check your operator account balance: `hcli account balance --account <operator-id>`
+2. Ensure you have at least 1 HBAR plus the amount you're trying to set as initial balance
+3. Account creation costs approximately 0.05 HBAR in transaction fees
+
+### Account Not Found
+
+If `account view` or `account balance` returns "account not found":
+
+1. Wait 5-10 seconds after creation for Mirror Node to update
+2. Verify the account ID is correct: `hcli account list`
+3. Ensure you're querying the correct network: `hcli network list`
+
+## Real-World Example: Account Setup Script
+
+Here's a practical example from the CLI test suite:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Configure operator
+hcli network use --global testnet
+hcli network set-operator \
+  --operator "${OPERATOR_ID}:${OPERATOR_KEY}" \
+  --network testnet
+
+# Create a new account
+ACCOUNT_NAME="my-demo-account"
+hcli account create \
+  --name "${ACCOUNT_NAME}" \
+  --balance 1.0
+
+# Wait for Mirror Node to update
+echo "Waiting for Mirror Node update..."
+sleep 5
+
+# View the newly created account
+hcli account view --account "${ACCOUNT_NAME}"
+
+echo "Account setup complete!"
+```
+
+## Next Steps
+
+- [Transfer HBAR](/guides/transferring-hbar) between accounts
+- [Create and manage tokens](/guides/managing-tokens)
+- [Use accounts in CI/CD](/guides/ci-cd-integration)
